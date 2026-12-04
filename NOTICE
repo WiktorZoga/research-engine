@@ -1,0 +1,32 @@
+Research Engine
+Copyright 2026 the research-engine authors
+
+This product includes software and text adapted from Pharos
+(frenzymath/Pharos@745be0711209c779231a1895a0724b3f6db38634) and Danus
+(frenzymath/Danus@6d92e8d415933ca2ef52fd1a4da73fdfcd418f1c, arXiv:2607.06447),
+Copyright 2026 FrenzyMath, licensed under the Apache License 2.0:
+
+- rengine/bm25.py and rengine/prechecks.py derive from Pharos
+  pharos/core/bm25.py and pharos/verify/prechecks.py.
+- rengine/matlas.py adapts the Pharos Matlas theorem-search client.
+- Compute isolation in rengine/sandbox.py and rengine/experiments.py follows
+  Pharos pharos/orchestration/compute.py.
+- The dashboard keeps the read-projection design and the TeX protection step
+  for Markdown from Danus danus/observability/static; its interface was
+  redrawn for Research Engine.
+- The role texts in rengine/roles and the project skills in rengine/skills
+  adapt the Pharos main-agent, worker, verifier and reporter contracts and
+  skills, and the Danus main-agent, worker and verifier contracts. Each skill
+  names its sources in a header.
+
+The skill math-prove also draws on the Lean Proof Methodology in
+leanprover/skills@7d3da0282e7b724b07620e45cf212f2e05e19334 (Apache-2.0).
+
+The Lean kit in rengine/lean_support, the certification contract, the OpenAlex
+client in rengine/openalex.py and parts of the research procedures come from
+the author's earlier, unpublished math-research workspace at a841f77; see
+rengine/lean_support/NOTICE.
+
+Browser libraries and the IBM Plex and Source Serif typefaces (SIL Open Font
+License 1.1) are installed separately from dashboard-assets/package-lock.json
+under their own licenses.

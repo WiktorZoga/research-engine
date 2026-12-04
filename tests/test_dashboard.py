@@ -1,0 +1,144 @@
+from contextlib import contextmanager
+from http.server import ThreadingHTTPServer
+import json
+from pathlib import Path
+import tempfile
+from threading import Thread
+import unittest
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from rengine import dashboard_model
+from rengine.dashboard import handler_for
+from rengine.project import create
+from rengine.store import Store, digest
+
+@contextmanager
+def serving(store, assets):
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler_for(store, assets))
+    with server:
+        worker = Thread(target=server.serve_forever)
+        worker.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}"
+        finally:
+            server.shutdown()
+            worker.join()
+
+
+def get(url):
+    with urlopen(url, timeout=5) as response:
+        return json.load(response)
+
+
+def status_of(url):
+    try:
+        with urlopen(url, timeout=5):
+            return 200
+    except HTTPError as error:
+        error.close()
+        return error.code
+
+
+class DashboardTest(unittest.TestCase):
+    def test_reads_real_journal_and_rejects_foreign_hosts_and_writes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory) / "demo"
+            create(project, "Fixture")
+            store = Store(project)
+            with serving(store, project) as url:
+                self.assertEqual(get(url + "/api/lab")["claims"], [])
+                with urlopen(url, timeout=5) as response:
+                    self.assertIn("script-src 'self'", response.headers["Content-Security-Policy"])
+                    self.assertNotIn(b"cdn.jsdelivr.net", response.read())
+                for request, status in (
+                    (Request(url, headers={"Host": "foreign.example"}), 403),
+                    (Request(url + "/api/lab", method="POST"), 501),
+                    (Request(url + "/api/lab", method="PUT"), 501),
+                ):
+                    with self.assertRaises(HTTPError) as error:
+                        urlopen(request, timeout=5)
+                    error.exception.close()
+                    self.assertEqual(error.exception.code, status)
+
+    def test_static_files_are_whitelisted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory) / "demo"
+            create(project, "Fixture")
+            with serving(Store(project), project) as url:
+                for path in ("/static/app.js", "/static/views.js", "/static/ui.js", "/static/lab.js",
+                             "/static/reader.js", "/static/style.css"):
+                    self.assertEqual(status_of(url + path), 200, path)
+                for path in ("/static/../dashboard.py", "/static/%2e%2e/dashboard.py", "/static/index.html",
+                             "/static/missing.js", "/vendor/type/../../etc/passwd", "/api/claim/zz",
+                             "/api/paper/..%2Fsecret", "/api/experiment/99"):
+                    self.assertEqual(status_of(url + path), 404, path)
+
+    def test_lab_folder_scopes_project_notes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            create(root / "alpha", "Alpha")
+            create(root / "beta", "Beta")
+            (root / "alpha/knowledge/LITERATURE.md").write_text("# Sources\n")
+            (root / "alpha/knowledge/private.md").symlink_to(root / "beta/PROBLEM.md")
+            with serving(root, root) as url:
+                self.assertEqual([item["slug"] for item in get(url + "/api/projects")["projects"]], ["alpha", "beta"])
+                self.assertEqual(get(url + "/api/p/alpha/library")["notes"], ["LITERATURE.md"])
+                self.assertEqual(get(url + "/api/p/beta/library")["notes"], [])
+                self.assertEqual(get(url + "/api/p/alpha/note/LITERATURE.md")["body"], "# Sources\n")
+                for path in ("private.md", "../PROBLEM.md", "nested%2fprobe.md"):
+                    self.assertEqual(status_of(url + "/api/p/alpha/note/" + path), 404)
+
+    def test_reports_reach_figures_evidence_and_code_but_nothing_else(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            project = root / "alpha"
+            create(project, "Alpha")
+            (project / "figures").mkdir()
+            (project / "figures" / "gap.png").write_bytes(b"\x89PNG\r\n")
+            (project / "evidence").mkdir()
+            (project / "evidence" / "PROOF.md").write_text("# Proof\n")
+            (project / "experiments" / "exact").mkdir(parents=True)
+            (project / "experiments" / "exact" / "count.py").write_text("print(1)\n")
+            (project / "evidence" / "page.html").write_text("<script></script>")
+            (project / "evidence" / "link.md").symlink_to(project / "project.toml")
+            (root / "secret.md").write_text("outside")
+            with serving(root, root) as url:
+                with urlopen(url + "/api/p/alpha/file/figures/gap.png") as response:
+                    self.assertEqual(response.headers["Content-Type"], "image/png")
+                with urlopen(url + "/api/p/alpha/file/evidence/PROOF.md") as response:
+                    self.assertEqual(response.headers["Content-Type"], "text/plain; charset=utf-8")
+                    self.assertEqual(response.read(), b"# Proof\n")
+                self.assertEqual(status_of(url + "/api/file/experiments/exact/count.py"), 200)
+                for path in ("evidence/page.html", "evidence/link.md", "project.toml", "evidence/../project.toml",
+                             "evidence/%2e%2e/%2e%2e/secret.md", "figures/missing.png", "journal/x.md"):
+                    self.assertEqual(status_of(url + f"/api/p/alpha/file/{path}"), 404, path)
+
+    def test_single_project_is_a_lab_of_one(self):
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory) / "solo"
+            create(project, "Solo")
+            with serving(project, project) as url:
+                lab = get(url + "/api/projects")
+                self.assertTrue(lab["single"])
+                self.assertEqual([item["slug"] for item in lab["projects"]], ["solo"])
+                self.assertEqual(get(url + "/api/p/solo/lab")["project"]["name"], get(url + "/api/lab")["project"]["name"])
+
+    def test_older_journal_keeps_proof_and_review_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory) / "old"
+            create(project, "A previously checked proof")
+            store = Store(project)
+            content = {"statement": "Even squares are divisible by four", "proof": "Expand the even square.", "deps": []}
+            key = digest(content)
+            store.commit(lambda _: {"kind": "result", "at": 100, "status": "ok", "job": "legacy",
+                "effects": [{"kind": "claim", "node": {"id": key, "content": content, "family": "author"}},
+                            {"kind": "verifier", "target": key, "passed": True, "family": "reviewer",
+                             "review": {"verdict": "pass", "errors": [], "gaps": []}}]})
+            store.commit(lambda _: {"kind": "recheck", "target": key, "reason": "Read again"})
+            state = store.snapshot()
+            self.assertTrue(dashboard_model.history(state)["events"][0]["approximate"])
+            with serving(store, project) as url:
+                claim = get(f"{url}/api/claim/{key}")
+                self.assertEqual(claim["proof"], content["proof"])
+                self.assertEqual(claim["status"], "agent_verified")

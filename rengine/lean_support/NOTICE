@@ -1,0 +1,6 @@
+These files are copied byte for byte from the private math-research harness
+received with the research-engine handoff (audited revision a9cd091d).
+This directory contains no problem-specific proof or verification record.
+Use the verifier owner's separately managed checkout for certification.
+scripts/lean-bundle was also copied byte for byte from the same local harness.
+It is an operator-side assembly tool. Its output remains unverified Lean input.

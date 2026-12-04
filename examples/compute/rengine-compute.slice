@@ -1,0 +1,8 @@
+[Unit]
+Description=Shared Research Engine compute budget
+
+[Slice]
+CPUQuota=200%
+MemoryMax=2G
+MemorySwapMax=0
+TasksMax=64

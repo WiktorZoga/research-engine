@@ -1,0 +1,19 @@
+name: Offline tests and clean install
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  clean-clone:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate committed installation
+        run: scripts/validate-clean-clone.sh "$GITHUB_WORKSPACE"

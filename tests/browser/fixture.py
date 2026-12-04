@@ -1,0 +1,34 @@
+"""A small laboratory with a real journal, Markdown proof and local literature."""
+from pathlib import Path
+import subprocess
+import sys
+
+from rengine import native, researcher, supervised, synthesis
+from rengine.project import create
+from rengine.store import Store
+
+root = Path(sys.argv[1])
+project = root / "parity"
+create(project, "# Parity\n\nProve a fact about even squares.")
+create(root / "empty", "# Open problem\n")
+subprocess.run(["git", "-C", project, "init", "-q"], check=True)
+subprocess.run(["git", "-C", project, "add", "."], check=True)
+subprocess.run(["git", "-C", project, "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
+                "commit", "-qm", "Define the problem"], check=True)
+store = Store(project)
+native.prepare(store, "fixture", 10, 4, False)
+peer = "researcher-1"
+researcher.assign(store, peer, "Check the even square identity.")
+worktree = researcher.workspace(store, peer)
+(worktree / "CHECKPOINT.md").write_text("# Checkpoint\n\nThe argument handles negative integers.\n")
+proof = worktree / "Proof.md"
+proof.write_text("## Statement\n\nThe square of an even integer is a multiple of four.\n\n"
+                 "## Proof\n\nWrite $n=2k$. Then $n^2=4k^2$.")
+claim = researcher.submit(store, peer, proof, [], [])
+review = worktree / f"{claim}.md"
+review.write_text("# Pass\n\nChecked the factorization.")
+supervised.record(store, claim, review, "Verifier")
+report = project / "REPORT.md"
+report.write_text(f"# Parity report\n\nThe [result](claim:{claim}) follows from $n^2=4k^2$.\n")
+synthesis.publish_markdown(store, report, native.budget(store)["started"])
+(project / "knowledge" / "LITERATURE.md").write_text("# Baseline results\n\nWrite $n=2k$.\n")

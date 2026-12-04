@@ -1,0 +1,406 @@
+#!/usr/bin/env python3
+"""Freeze a Lean challenge and record the results of checking one solution."""
+
+import argparse
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+FORMAL = ROOT / "formal"
+STANDARD_AXIOMS = ["propext", "Quot.sound", "Classical.choice"]
+CORE_CONFIG = 'name = "MathResearch"\ndefaultTargets = ["Solution"]\n'
+LIBRARIES = '\n[[lean_lib]]\nname = "Challenge"\n\n[[lean_lib]]\nname = "Solution"\n'
+CORE_MANIFEST = json.dumps({
+    "version": "1.3.0", "packagesDir": ".lake/packages", "packages": [],
+    "name": "MathResearch", "lakeDir": ".lake", "fixedToolchain": False,
+}) + "\n"
+NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_']*(?:\.[A-Za-z_][A-Za-z0-9_']*)*")
+SHA256 = re.compile(r"[0-9a-f]{64}")
+AXIOM_ERROR = re.compile(r"Illegal axiom detected: '(.+)'")
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def log_evidence(path):
+    checksum = hashlib.sha256()
+    with path.open("rb") as log:
+        for block in iter(lambda: log.read(65536), b""):
+            checksum.update(block)
+    return {"path": path.name, "sha256": checksum.hexdigest()}
+
+
+def write_json(path, record):
+    with path.open("x", encoding="utf-8") as output:
+        json.dump(record, output, indent=2, ensure_ascii=False)
+        output.write("\n")
+
+
+def pins(with_mathlib):
+    toolchain = (FORMAL / "lean-toolchain").read_text()
+    if not with_mathlib:
+        return toolchain, CORE_CONFIG + LIBRARIES, CORE_MANIFEST
+    project = (FORMAL / "lakefile.toml").read_text()
+    project = project.replace('defaultTargets = ["MathResearch"]', 'defaultTargets = ["Solution"]')
+    return toolchain, project + LIBRARIES, (FORMAL / "lake-manifest.json").read_text()
+
+
+def mathlib_revision(manifest):
+    return next(
+        (entry["rev"] for entry in json.loads(manifest)["packages"] if entry["name"] == "mathlib"), None
+    )
+
+
+def freeze(args):
+    if not NAME.fullmatch(args.theorem):
+        raise ValueError("Use a fully qualified Lean theorem name with plain identifiers.")
+    toolchain, project, manifest = pins(args.mathlib)
+    spec = {
+        "format": 1,
+        "problem": args.problem,
+        "theorem": args.theorem,
+        "original_statement": args.statement,
+        "challenge_lean": args.challenge.read_bytes().decode("utf-8"),
+        "lean_toolchain": toolchain.strip(),
+        "lakefile_sha256": digest(project.encode()),
+        "manifest_sha256": digest(manifest.encode()),
+        "mathlib_revision": mathlib_revision(manifest),
+        "permitted_axioms": [] if args.no_axioms else STANDARD_AXIOMS,
+    }
+    write_json(args.frozen, spec)
+    print(digest(args.frozen.read_bytes()))
+    return 0
+
+
+def run(record, directory, stage, env, label, argv, timeout=300):
+    stdout = directory / f"{label}.stdout"
+    stderr = directory / f"{label}.stderr"
+    command = {"args": argv, "exit": None, "outcome": "IO_ERROR", "logs": {}}
+    record["commands"].append(command)
+    try:
+        with stdout.open("xb") as out, stderr.open("xb") as err:
+            command["outcome"] = "START_ERROR"
+            result = subprocess.run(
+                argv, cwd=stage, env=env, stdin=subprocess.DEVNULL,
+                stdout=out, stderr=err, timeout=timeout, check=False,
+            )
+        command.update(exit=result.returncode, outcome="EXITED")
+        return result.returncode
+    except subprocess.TimeoutExpired:
+        command["outcome"] = "TIMED_OUT"
+        raise
+    finally:
+        for stream, path in (("stdout", stdout), ("stderr", stderr)):
+            if path.is_file():
+                command["logs"][stream] = log_evidence(path)
+
+
+def last_error(directory, label):
+    with (directory / f"{label}.stderr").open("rb") as log:
+        end = log.seek(0, os.SEEK_END)
+        log.seek(max(0, end - 16384))
+        lines = log.read().decode("utf-8", errors="replace").splitlines()
+    return next((line.strip() for line in reversed(lines) if line.strip()), "")
+
+
+def axiom_rejection(record, message):
+    record["axiom_audit"].update(status="FAIL", diagnostic=message)
+    match = AXIOM_ERROR.fullmatch(message)
+    if not match:
+        return "CHECK_ERROR", "AXIOM_AUDIT_ERROR", message
+    axiom = match[1]
+    record["axiom_audit"]["rejected_axiom"] = axiom
+    if axiom == "sorryAx":
+        return "UNPROVED", "ADMITTED_PROOF", message
+    return "UNTRUSTED", "UNAPPROVED_AXIOM", message
+
+
+def gate_result(record, rc, line):
+    if rc == 0:
+        record.update(compilation="PASS", kernel="PASS", specification_comparison="PASS")
+        record["axiom_audit"]["status"] = "PASS"
+        return "PROVED", "COMPARATOR_ACCEPTED", "Sandboxed Lake comparator accepted the frozen target."
+
+    # Use only the pinned Lake terminal diagnostic, and only for a rejected run.
+    if rc == 1 and line.startswith("error: ") and AXIOM_ERROR.fullmatch(line[7:]):
+        record.update(compilation="PASS", specification_comparison="PASS")
+        return axiom_rejection(record, line[7:])
+    if rc == 1 and re.fullmatch(
+        r"error: (?:Challenge and solution theorem statement do not match:|"
+        r"Const does not match between challenge and target|Const not found in solution:?|"
+        r"Challenge and solution constant kind don't match:) '.+'",
+        line,
+    ):
+        record.update(compilation="PASS", specification_comparison="FAIL")
+        return "SPEC_MISMATCH", "DECLARATION_MISMATCH", line
+    if rc == 1 and re.fullmatch(
+        r"error: (Lean default|leanchecker-paranoid|lean4lean|nanoda|con-leche|con-ron) exited with \d+",
+        line,
+    ):
+        record.update(compilation="PASS", specification_comparison="PASS", kernel="FAIL")
+        record["axiom_audit"]["status"] = "PASS"
+        return "CHECK_ERROR", "KERNEL_REPLAY_FAILED", line
+    if rc != 2:
+        mark_comparator_unknown(record)
+    reason = "COMPARATOR_START_FAILED" if rc == 2 else "COMPARATOR_FAILED"
+    return "CHECK_ERROR", reason, line or f"Comparator exited {rc}. See its logs."
+
+
+def mark_comparator_unknown(record):
+    record.update(compilation="UNKNOWN", kernel="UNKNOWN", specification_comparison="UNKNOWN")
+    record["axiom_audit"]["status"] = "UNKNOWN"
+
+
+def local_result(record, directory, stage, env, spec):
+    for module in ("Challenge", "Solution"):
+        if run(record, directory, stage, env, f"build-{module}", ["lake", "build", module]):
+            if module == "Solution":
+                record["compilation"] = "FAIL"
+            return "CHECK_ERROR", f"{module.upper()}_BUILD_FAILED", f"Local {module} build failed."
+    record["compilation"] = "PASS"
+
+    target = spec["theorem"]
+    allowed = spec["permitted_axioms"]
+    for module in ("Challenge", "Solution"):
+        if run(record, directory, stage, env, f"export-{module}",
+               ["lake", "env", "leanexport", module, "--", target, *allowed]):
+            return "CHECK_ERROR", "EXPORT_FAILED", f"Local {module} export failed."
+
+    challenge_export = str(directory / "export-Challenge.stdout")
+    solution_export = str(directory / "export-Solution.stdout")
+    if run(record, directory, stage, env, "diagnostic",
+           ["lake", "env", "lean", "--run", str(FORMAL / "verification/LocalAudit.lean"),
+            challenge_export, solution_export, target, *allowed]):
+        return "CHECK_ERROR", "DIAGNOSTIC_FAILED", "Local export diagnostics failed."
+    data = json.loads((directory / "diagnostic.stdout").read_text())
+    audit = record["axiom_audit"]
+    audit["export_axioms"] = data["export_axioms"]
+    if data["comparison_error"]:
+        record["specification_comparison"] = "FAIL"
+        return "SPEC_MISMATCH", "DECLARATION_MISMATCH", data["comparison_error"]
+    record["specification_comparison"] = "PASS"
+    if data["axiom_error"]:
+        return axiom_rejection(record, data["axiom_error"])
+    audit["status"] = "PASS"
+
+    if run(record, directory, stage, env, "local-kernel",
+           ["lake", "env", "leanchecker", "--silent", "--from-export", solution_export]):
+        record["kernel"] = "FAIL"
+        return "CHECK_ERROR", "KERNEL_REPLAY_FAILED", "Local kernel replay failed."
+    record["kernel"] = "PASS"
+    return "UNTRUSTED", "LOCAL_DIAGNOSTICS_PASSED", "Local diagnostics passed. Sandboxed verification is pending."
+
+
+def stage_mathlib(stage, manifest, env):
+    packages = FORMAL / ".lake/packages"
+    for package in json.loads(manifest)["packages"]:
+        source = packages / package["name"]
+        git = ["git", "-C", str(source)]
+        head = subprocess.check_output([*git, "rev-parse", "HEAD"], env=env, text=True).strip()
+        if head != package["rev"]:
+            raise ValueError(f"Dependency {package['name']} does not match the manifest.")
+        dirty = subprocess.check_output(
+            [*git, "status", "--porcelain", "--untracked-files=normal"], env=env, text=True
+        )
+        if dirty:
+            raise ValueError(f"Dependency {package['name']} has local changes.")
+        shutil.copytree(source, stage / ".lake/packages" / package["name"], symlinks=True)
+
+
+def check(args, record, directory):
+    record["phase"] = "inputs"
+    if not SHA256.fullmatch(args.expect):
+        return "CHECK_ERROR", "INVALID_EXPECTED_HASH", "Expected a lowercase SHA-256 digest."
+    frozen = args.frozen.read_bytes()
+    record["specification_sha256"] = digest(frozen)
+    if args.expect != record["specification_sha256"]:
+        record["specification_hash"] = "FAIL"
+        return "SPEC_MISMATCH", "SPEC_HASH_MISMATCH", "Frozen specification hash differs from the verifier's expected hash."
+    record["specification_hash"] = "PASS"
+
+    try:
+        spec = json.loads(frozen)
+        strings = ("problem", "theorem", "original_statement", "challenge_lean", "lean_toolchain",
+                   "lakefile_sha256", "manifest_sha256")
+        if type(spec["format"]) is not int or spec["format"] != 1 or any(
+            not isinstance(spec[key], str) for key in strings
+        ):
+            raise ValueError("Unsupported frozen specification.")
+        if not NAME.fullmatch(spec["theorem"]):
+            raise ValueError("Invalid frozen theorem name.")
+        if any(not SHA256.fullmatch(spec[key]) for key in ("lakefile_sha256", "manifest_sha256")):
+            raise ValueError("Invalid frozen pin digest.")
+        if spec["mathlib_revision"] is not None and not re.fullmatch(r"[0-9a-f]{40}", spec["mathlib_revision"]):
+            raise ValueError("Invalid frozen Mathlib revision.")
+        allowed = spec["permitted_axioms"]
+        if allowed not in ([], STANDARD_AXIOMS):
+            raise ValueError("Unsupported axiom policy.")
+    except (KeyError, ValueError, TypeError) as error:
+        return "CHECK_ERROR", "INVALID_FROZEN_SPEC", str(error)
+    record.update(problem=spec["problem"], theorem=spec["theorem"],
+                  original_statement=spec["original_statement"], frozen_lean=spec["challenge_lean"],
+                  lean_toolchain=spec["lean_toolchain"], mathlib_revision=spec["mathlib_revision"],
+                  lakefile_sha256=spec["lakefile_sha256"], manifest_sha256=spec["manifest_sha256"])
+    record["axiom_audit"]["permitted"] = allowed
+
+    record["phase"] = "dependency_pins"
+    toolchain, project, manifest = pins(spec["mathlib_revision"] is not None)
+    actual_pins = toolchain.strip(), digest(project.encode()), digest(manifest.encode()), mathlib_revision(manifest)
+    if actual_pins != (spec["lean_toolchain"], spec["lakefile_sha256"],
+                       spec["manifest_sha256"], spec["mathlib_revision"]):
+        record["dependency_pins"] = "FAIL"
+        return "SPEC_MISMATCH", "DEPENDENCY_PINS_MISMATCH", "The verifier's pins differ from the frozen specification."
+    record["dependency_pins"] = "PASS"
+    record["phase"] = "solution"
+    solution = args.solution.read_bytes()
+    record["solution_sha256"] = digest(solution)
+
+    record["phase"] = "preflight"
+    if not args.trusted_local:
+        if platform.system() != "Linux":
+            return "NOT_RUN", "UNSUPPORTED_PLATFORM", "Sandboxed Lake comparator requires Linux with working bubblewrap."
+        if not shutil.which("bwrap"):
+            return "NOT_RUN", "SANDBOX_UNAVAILABLE", "bubblewrap (bwrap) is missing from the verifier PATH."
+
+    env = os.environ.copy()
+    for variable in ("COMPARATOR_BWRAP", "LAKE_CHECK_EXPORT", "LEAN_PATH", "LEAN_SRC_PATH", "ELAN_TOOLCHAIN"):
+        env.pop(variable, None)
+    local_elan = ROOT / ".elan"
+    if (local_elan / "bin/lake").is_file() and not env.get("ELAN_HOME"):
+        env["ELAN_HOME"] = str(local_elan)
+    if env.get("ELAN_HOME"):
+        shims = Path(env["ELAN_HOME"]) / "bin"
+        if (shims / "lake").is_file():
+            env["PATH"] = f"{shims}{os.pathsep}{env.get('PATH', os.defpath)}"
+
+    if not args.trusted_local:
+        if run(record, directory, ROOT, env, "sandbox",
+               ["bwrap", "--unshare-all", "--ro-bind", "/", "/", "--", "/bin/true"], timeout=15):
+            return "NOT_RUN", "SANDBOX_UNAVAILABLE", "Bubblewrap namespace preflight failed. See sandbox.stderr."
+
+    record["phase"] = "setup"
+    scratch = ROOT / ".scratch"
+    scratch.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="proof-", dir=scratch) as location:
+        stage = Path(location)
+        for name, source in (
+            ("lean-toolchain", toolchain), ("lakefile.toml", project), ("lake-manifest.json", manifest)
+        ):
+            (stage / name).write_text(source, encoding="utf-8")
+        if run(record, directory, stage, env, "lean-version", ["lake", "--version"], timeout=30):
+            return "CHECK_ERROR", "TOOLCHAIN_CHECK_FAILED", "Could not start pinned Lake. See lean-version.stderr."
+        version = (directory / "lean-version.stdout").read_text().strip()
+        record["lake_version"] = version
+        if not version.endswith(f"(Lean version {toolchain.strip().split(':v')[-1]})"):
+            return "CHECK_ERROR", "TOOLCHAIN_MISMATCH", "The running Lake does not report the frozen Lean version."
+
+        if spec["mathlib_revision"]:
+            stage_mathlib(stage, manifest, env)
+        (stage / "Challenge.lean").write_bytes(spec["challenge_lean"].encode("utf-8"))
+        (stage / "Solution.lean").write_bytes(solution)
+        if args.trusted_local:
+            record["phase"] = "local_diagnostics"
+            return local_result(record, directory, stage, env, spec)
+
+        write_json(stage / "comparator.json", {
+            "challenge_module": "Challenge", "solution_module": "Solution",
+            "theorem_names": [spec["theorem"]], "definition_names": [], "permitted_axioms": allowed,
+        })
+        argv = ["lake", "comparator", "--config", "comparator.json"]
+        if args.paranoid:
+            argv.append("--paranoid")
+        record["phase"] = "comparator"
+        rc = run(record, directory, stage, env, "comparator", argv)
+        return gate_result(record, rc, last_error(directory, "comparator"))
+
+
+def verify(args):
+    directory = args.record_dir.resolve()
+    directory.mkdir(mode=0o700, parents=True, exist_ok=False)
+    record = {
+        "format": 2,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "mode": "trusted-local-diagnostics" if args.trusted_local else "sandboxed-comparator",
+        "platform": platform.system(),
+        "architecture": platform.machine(),
+        "verifier_sha256": digest(Path(__file__).read_bytes()),
+        "paranoid_requested": args.paranoid,
+        "problem": None, "theorem": None, "original_statement": None, "frozen_lean": None,
+        "expected_specification_sha256": args.expect,
+        "specification_sha256": None, "solution_sha256": None,
+        "lean_toolchain": None, "mathlib_revision": None, "lake_version": None,
+        "lakefile_sha256": None, "manifest_sha256": None,
+        "specification_hash": "NOT_RUN", "dependency_pins": "NOT_RUN",
+        "compilation": "NOT_RUN", "kernel": "NOT_RUN", "specification_comparison": "NOT_RUN",
+        "axiom_audit": {"status": "NOT_RUN"},
+        "limitations": [
+            "The mathematical interpretation of the frozen Lean statement requires separate review.",
+            "Lake 4.36 comparator does not report the exact axiom list for an accepted proof.",
+        ],
+        "open_questions": [],
+        "commands": [],
+    }
+    if args.trusted_local:
+        record["limitations"].append("Local diagnostics execute reviewed sources and never certify a proof.")
+        record["open_questions"].append("Run the sandboxed comparator on the frozen inputs.")
+    try:
+        verdict, reason, detail = check(args, record, directory)
+    except subprocess.TimeoutExpired as error:
+        if record["phase"] == "comparator":
+            mark_comparator_unknown(record)
+        verdict, reason, detail = "CHECK_ERROR", "COMMAND_TIMEOUT", str(error)
+    except OSError as error:
+        command = record["commands"][-1] if record["commands"] else {}
+        if command.get("outcome") == "START_ERROR":
+            reason = "COMMAND_START_FAILED"
+        else:
+            reason = "INPUT_OR_FILE_MISSING" if isinstance(error, FileNotFoundError) else "VERIFIER_ERROR"
+        verdict, detail = "CHECK_ERROR", str(error)
+    except (KeyError, ValueError, TypeError, subprocess.SubprocessError) as error:
+        verdict, reason, detail = "CHECK_ERROR", "VERIFIER_ERROR", str(error)
+    if verdict == "NOT_RUN":
+        record["open_questions"].append("Run the sandboxed comparator on a suitable Linux verifier.")
+    record.update(verdict=verdict, reason=reason, detail=detail)
+    pending = directory / "record.json.tmp"
+    write_json(pending, record)
+    pending.replace(directory / "record.json")
+    print(f"{verdict}: {json.dumps(detail, ensure_ascii=False)}\n{directory / 'record.json'}")
+    return 0 if verdict == "PROVED" else 1
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    freeze_cmd = commands.add_parser("freeze", help="snapshot an independently reviewed Challenge.lean")
+    freeze_cmd.add_argument("challenge", type=Path)
+    freeze_cmd.add_argument("frozen", type=Path)
+    for label in ("problem", "theorem", "statement"):
+        freeze_cmd.add_argument(f"--{label}", required=True)
+    freeze_cmd.add_argument("--mathlib", action="store_true", help="include the project's Mathlib pins")
+    freeze_cmd.add_argument("--no-axioms", action="store_true")
+    verify_cmd = commands.add_parser("verify", help="check one solution against an independently retained hash")
+    verify_cmd.add_argument("frozen", type=Path)
+    verify_cmd.add_argument("solution", type=Path)
+    verify_cmd.add_argument("--expect", required=True, help="expected frozen SHA-256 from the verifier")
+    verify_cmd.add_argument("--record-dir", type=Path, required=True, help="new directory for the record and logs")
+    modes = verify_cmd.add_mutually_exclusive_group()
+    modes.add_argument("--trusted-local", action="store_true", help="run diagnostics only on manually reviewed source")
+    modes.add_argument("--paranoid", action="store_true", help="run Lake's additional bundled kernels")
+    args = parser.parse_args()
+    try:
+        return freeze(args) if args.command == "freeze" else verify(args)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

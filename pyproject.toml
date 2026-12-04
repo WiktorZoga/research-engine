@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools==81.0.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rengine"
+dynamic = ["version"]
+description = "Interactive mathematical research lab with versioned proof evidence"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE", "rengine/lean_support/NOTICE"]
+dependencies = ["jsonschema>=4.26,<5"]
+
+[project.scripts]
+rengine = "rengine.cli:main"
+
+[tool.setuptools]
+packages = ["rengine"]
+
+[tool.setuptools.dynamic]
+version = {attr = "rengine.__version__"}
+
+[tool.setuptools.package-data]
+rengine = [
+    "roles/*.md",
+    "skills/*/SKILL.md",
+    "dashboard_static/*",
+    "lean_support/NOTICE",
+    "lean_support/scripts/*",
+    "lean_support/formal/*.toml",
+    "lean_support/formal/*.json",
+    "lean_support/formal/lean-toolchain",
+    "lean_support/formal/verification/*.lean",
+    "lean_support/tests/proof-integrity/*.lean",
+    "lean_support/tests/proof-integrity/run.py",
+]

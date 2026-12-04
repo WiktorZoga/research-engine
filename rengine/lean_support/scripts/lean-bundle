@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""Concatenate in-repo Lean modules into one self-contained Solution.lean for scripts/math-verify.
+
+  scripts/lean-bundle OUT.lean formal/MathResearch/A.lean formal/MathResearch/B.lean ...
+
+Give the modules in dependency order. Imports of `MathResearch.*` are dropped, all other import
+lines are merged (a `public import` wins over a plain one), and the bodies are appended unchanged.
+The verifier then checks the bundle exactly like any other single-file solution.
+"""
+import re
+import sys
+from pathlib import Path
+
+out, mods = Path(sys.argv[1]), [Path(p) for p in sys.argv[2:]]
+if not mods:
+    sys.exit(__doc__)
+imports: dict[str, str] = {}
+bodies = []
+for m in mods:
+    lines = m.read_text().splitlines()
+    i = 0
+    if lines and lines[0].strip() == "module":
+        i = 1
+    body_start = None
+    for j in range(i, len(lines)):
+        s = lines[j].strip()
+        mm = re.fullmatch(r"(public )?import (\S+)", s)
+        if mm:
+            name = mm.group(2)
+            if not name.startswith("MathResearch"):
+                if mm.group(1) or name not in imports:
+                    imports[name] = s
+        elif s == "" or s.startswith("--"):
+            continue
+        else:
+            body_start = j
+            break
+    bodies.append(f"-- ===== bundled from {m} =====\n" + "\n".join(lines[body_start:]))
+text = "module\n\n" + "\n".join(imports.values()) + "\n\n" + "\n\n".join(bodies) + "\n"
+out.write_text(text)
+print(f"wrote {out} from {len(mods)} module(s), {len(imports)} import(s)")
