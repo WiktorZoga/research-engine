@@ -22,3 +22,21 @@ class SkillsTest(unittest.TestCase):
             target.write_bytes(b"a local edit by the operator\n")
             with self.assertRaises(ValueError):
                 skills.install(root)
+
+    def test_every_released_version_of_a_project_skill_can_be_upgraded(self):
+        repository = Path(__file__).resolve().parents[1]
+        if not (repository / ".git").exists():
+            self.skipTest("needs the engine's Git history")
+        import subprocess
+        for name in skills.PROJECT_SKILLS:
+            path = f"rengine/skills/{name}/SKILL.md"
+            current = hashlib.sha256((repository / path).read_bytes()).hexdigest()
+            commits = subprocess.run(["git", "-C", repository, "log", "--format=%H", "--", path],
+                                     capture_output=True, text=True, check=True).stdout.split()
+            for commit in commits:
+                shown = subprocess.run(["git", "-C", repository, "show", f"{commit}:{path}"], capture_output=True)
+                if shown.returncode:
+                    continue
+                digest = hashlib.sha256(shown.stdout).hexdigest()
+                self.assertTrue(digest == current or digest in skills.PREVIOUS.get(name, ()),
+                                f"{name} at {commit[:7]} is neither current nor listed in PREVIOUS")

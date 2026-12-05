@@ -11,6 +11,7 @@ PROJECT_SKILLS = (
 
 # Only these exact files from earlier packaged versions may be upgraded.
 PREVIOUS = {
+    "math-research": {"a2b54a0912bb59286a7ac0e9625af67eaf0f4137803512193a3c4821589dc18a"},
     "math-prove": {"8712a655170988e858ef51216e24ac3cc47d68f8d648137680c66bea3f5a61de",
                    "df97aad589529fbc52c4e5dd9c9f03e0c2eda9321a4ad66bbf32fb28a32560bf"},
     "math-literature": {"bf0a243ae72e3a4502088cb6ef34852cb25ed76884929b557cc34e4e06b8fc67",
@@ -20,7 +21,9 @@ PREVIOUS = {
                         "532fd05d2d05119542905ee9d88e262400d826431bc2354e95a095bb47957131"},
     "math-review": {"b0d62cbe2261d33cd41b231eb22b68346538dc66eba5c0cb140d6b0e8f74e473",
                     "a46c45dc991878bdc1440cd4b272dabc7f670828e83026569ed826d6fd4b271f"},
-    "research-report": {"ce5590d541b469a704c31e20545c15310627bb6d29824269c52f794bb98361c0",
+    "research-report": {"9b35dc94d12ba3d2a04e4c2c051b3cbdc55eb3b660bcf1ac5aff425d9f2c7782",
+                        "9d9bcf45dc618ccf6f9261776261848fe33833764dee0d5e3ebbe5d1e4407b49",
+                        "ce5590d541b469a704c31e20545c15310627bb6d29824269c52f794bb98361c0",
                         "4dbf6abc00f2981bbc64ddbc732e4c659845bc68697048cb49fff951340fa679",
                         "28de9d53dc462dd4e28723b5c90fd4e7fa5ccdce07c3e89c40ead875d283cc0c"},
 }
