@@ -14,8 +14,15 @@ window. Return to the lab with `herdr --session research-lab`.
 The **Lab Assistant** is a Claude Code session with Remote Control, named
 `Research Lab Assistant`. Open it on a phone from Claude → Code on the same
 account. It reads the lab's state, starts, stops and resumes windows and passes
-goals to a project's Main; it does not do the research. Starting a window,
-creating a project and typing into Main's pane always ask the operator.
+goals to a project's Main; it does not do the research. It runs in auto mode,
+and routine work needs no confirmation: reading, `rengine status`, `rengine
+usage`, `rengine trust-check`, editing project.toml, GUIDANCE.md and START.md, and
+committing and pushing a project to its own repository. A window starts once
+the operator approves its budget in the conversation. Trusting a project,
+typing into a session's pane, other `claude` commands, force-pushing, resetting
+and deleting always ask. Claude Code applies ask rules before allow rules, so
+these asks never cover the routine commands. The research sessions keep their
+own settings; the Assistant's do not reach them.
 
 After a restart, `rengine open` starts the Herdr server, the dashboard and the
 Assistant again; the Assistant continues its last conversation and appears
@@ -79,7 +86,7 @@ project once, after creating it:
 
 ```bash
 rengine trust ~/research-projects/NAME            # answers Claude Code's own dialog
-rengine trust ~/research-projects/NAME --check    # only reports whether it would ask
+rengine trust-check ~/research-projects/NAME      # only reports whether it would ask
 ```
 
 `rengine open` runs the same check, with no model call, before the window's

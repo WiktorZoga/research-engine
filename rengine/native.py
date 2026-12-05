@@ -435,30 +435,58 @@ ASSISTANT = "Research Lab Assistant"
 
 
 def assistant_settings(root):
-    """Read-only lab commands run freely; starting a window or trusting a project always asks the operator."""
+    """Routine lab work runs without asking; trusting a project, typing into a session's pane, and
+    destructive Git always ask. Starting a window is left to auto mode, which admits it only after the
+    operator approved the budget in the conversation. Asking wins over allowing in Claude Code, so
+    no ask rule may cover a command that should run freely."""
     quoted = shlex.quote(str(root))
+    projects = f"/{root}/*"
     allow = ["Read", "Glob", "Grep",
+             *(f"{tool}({projects}/{name})" for tool in ("Edit", "Write")
+               for name in ("project.toml", "GUIDANCE.md", "START.md")),
              f"Bash(rengine catalog {quoted})", "Bash(rengine catalog)", "Bash(rengine status *)",
              "Bash(rengine report * --latest)", "Bash(rengine claim *)", "Bash(rengine stop *)",
+             "Bash(rengine trust-check *)", "Bash(rengine usage)", "Bash(rengine new *)",
+             "Bash(rengine doctor *)",
+             "Bash(git status)", "Bash(git status *)", "Bash(git log *)", "Bash(git diff)", "Bash(git diff *)",
+             "Bash(git add *)", "Bash(git commit -m *)", "Bash(git push)",
              "Bash(herdr --session research-lab pane read *)"]
-    ask = ["Bash(rengine open *)", "Bash(rengine new *)", "Bash(rengine trust *)", "Bash(claude *)",
-           "Bash(herdr --session research-lab pane send-text *)"]
+    ask = ["Bash(rengine trust *)", "Bash(claude *)",
+           "Bash(herdr --session research-lab pane send-text *)",
+           "Bash(herdr --session research-lab pane send-keys *)",
+           "Bash(git push -f*)", "Bash(git push --force*)", "Bash(git push * -f*)", "Bash(git push * --force*)",
+           "Bash(git reset --hard*)", "Bash(git clean *)", "Bash(git branch -D *)", "Bash(rm *)"]
     return {"disableClaudeAiConnectors": True, "permissions": {"allow": allow, "ask": ask}}
 
 
+def usage():
+    """Claude Code's /usage report. In print mode it is answered locally, without a model call."""
+    env = {key: value for key, value in os.environ.items() if key not in AUTH_OVERRIDES}
+    run = subprocess.run(["claude", "-p", "/usage", "--setting-sources", "", "--strict-mcp-config"],
+                         env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+    if run.returncode != 0 or "used" not in run.stdout:
+        raise ValueError(f"Claude Code did not report usage: {(run.stderr or run.stdout).strip()[:300]}")
+    return run.stdout
+
+
+def assistant_argv(root, model="sonnet"):
+    """The Lab Assistant's Claude Code command, without Remote Control, its permission mode or --continue."""
+    context = (f"Research Lab root: {root}\nHerdr session: research-lab · Dashboard: http://localhost:8099\n"
+               f"Start with rengine catalog {shlex.quote(str(root))}.")
+    argv = client_command(instructions_for("native_assistant"), ASSISTANT, model, context)
+    return argv + ["--setting-sources", "", "--strict-mcp-config", "--settings", json.dumps(assistant_settings(root)),
+                   "--disallowedTools", "WebSearch,WebFetch,mcp__*"]
+
+
 def assistant(root, model="sonnet"):
-    """Run the Lab Assistant in the foreground with Remote Control; resume its conversation."""
+    """Run the Lab Assistant in the foreground with Remote Control in auto mode; resume its conversation."""
     root = root.expanduser().resolve()
     root.mkdir(parents=True, exist_ok=True)
     require_subscription(root)
     state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "rengine"
     state.mkdir(parents=True, exist_ok=True)
     transcripts = Path.home() / ".claude/projects" / re.sub(r"[^a-zA-Z0-9]", "-", str(root))
-    context = (f"Research Lab root: {root}\nHerdr session: research-lab · Dashboard: http://localhost:8099\n"
-               f"Start with rengine catalog {shlex.quote(str(root))}.")
-    argv = client_command(instructions_for("native_assistant"), ASSISTANT, model, context)
-    argv += ["--remote-control", ASSISTANT, "--setting-sources", "", "--strict-mcp-config",
-             "--settings", json.dumps(assistant_settings(root)), "--disallowedTools", "WebSearch,WebFetch,mcp__*"]
+    argv = assistant_argv(root, model) + ["--remote-control", ASSISTANT, "--permission-mode", "auto"]
     if any(transcripts.glob("*.jsonl")):
         argv.append("--continue")
     with (state / "assistant.lock").open("a") as lock:

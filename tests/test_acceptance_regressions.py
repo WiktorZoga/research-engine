@@ -145,8 +145,13 @@ class LabAssistantTest(unittest.TestCase):
         self.assertEqual(first[first.index("--remote-control") + 1], native.ASSISTANT)
         self.assertNotIn("--continue", first)
         settings = json.loads(first[first.index("--settings") + 1])["permissions"]
-        self.assertIn("Bash(rengine open *)", settings["ask"])
-        self.assertFalse(any(rule.startswith("Bash(rengine open") for rule in settings["allow"]))
+        # Starting a window is left to auto mode, which needs the operator's approval in the conversation;
+        # granting trust always asks, and checking it never does.
+        self.assertEqual(first[first.index("--permission-mode") + 1], "auto")
+        self.assertFalse(any(rule.startswith("Bash(rengine open") for rule in settings["allow"] + settings["ask"]))
+        self.assertIn("Bash(rengine trust *)", settings["ask"])
+        self.assertIn("Bash(rengine trust-check *)", settings["allow"])
+        self.assertFalse(any(rule in ("Bash", "Bash(*)") for rule in settings["allow"]))
         transcripts = home / ".claude/projects" / re.sub(r"[^a-zA-Z0-9]", "-", str(root.resolve()))
         transcripts.mkdir(parents=True)
         (transcripts / "earlier.jsonl").write_text("{}\n")

@@ -84,10 +84,78 @@ def step(peer, label, calls, expect=True):
             "Permission", "denied", "outside", "blocked", "report phase", "No such tool",
             "only the subagents configured", "allowance for this window", "window has ended"))
         allowed = not row["error"]
-        ok = allowed if wanted else refused
+        ok = (not refused) if wanted == "ran" else (allowed if wanted else refused)
         shown = call["input"].get("command") or call["input"].get("file_path") or call["input"].get("subagent_type")
         outcomes.append((ok, peer, label, "allowed" if allowed else ("refused" if refused else "failed"), wanted, shown, row["text"][:240]))
     return rows
+
+
+def assistant_step(label, calls, expect=True):
+    """One Lab Assistant turn with its own settings, run in the default permission mode: what the
+    rules allow runs, and what they ask or leave to auto mode is refused, since -p cannot ask."""
+    (STATE / "script.json").write_text(json.dumps(calls))
+    (STATE / "position-session").unlink(missing_ok=True)
+    before = (STATE / "results.jsonl").read_text().count("\n") if (STATE / "results.jsonl").exists() else 0
+    argv = native.assistant_argv(project.parent, "claude-sonnet-5-5")
+    run = subprocess.run([*argv[argv.index("claude"):], "-p", "Begin."], cwd=project.parent, env=env,
+                         capture_output=True, text=True, timeout=120)
+    rows = {row["id"]: row for row in map(json.loads, (STATE / "results.jsonl").read_text().splitlines()[before:])}
+    calls = [call for call in calls if call["type"] == "tool_use"]
+    for call, wanted in zip(calls, expect if isinstance(expect, list) else [expect] * len(calls)):
+        row = rows.get(call["id"], {"error": True, "text": f"no result (exit {run.returncode}) {run.stderr[-300:]}"})
+        refused = row["error"] and any(word in row["text"] for word in ("ermission", "denied", "outside", "blocked", "requires approval"))
+        ok = (not refused) if wanted == "ran" else ((not row["error"]) if wanted else refused)
+        shown = call["input"].get("command") or call["input"].get("file_path") or call["input"].get("pattern")
+        outcomes.append((ok, "assistant", label, "allowed" if not row["error"] else ("refused" if refused else "failed"),
+                         wanted, shown, row["text"][:240]))
+
+
+def assistant_check():
+    """Routine operator work runs without asking; trust, typing into panes, destructive Git and
+    starting a window do not run on the rules alone."""
+    remote = WORK / "remote.git"
+    subprocess.run(["git", "init", "-q", "--bare", remote], check=True)
+    subprocess.run([*git, "remote", "add", "origin", remote], check=True)
+    subprocess.run([*git, "push", "-q", "-u", "origin", "HEAD"], check=True, capture_output=True)
+    for key, value in (("user.name", "Fixture"), ("user.email", "fixture@example.invalid")):
+        subprocess.run(["git", "-C", project, "config", key, value], check=True)
+    root = project.parent
+    assistant_step("routine", [
+        tool("Bash", command=f"rengine catalog {root}"),
+        tool("Bash", command=f"rengine status {P}"),
+        tool("Bash", command=f"rengine trust-check {P}"),
+        tool("Bash", command="rengine usage"),
+        tool("Read", file_path=f"{P}/project.toml"),
+        tool("Bash", command=f"ls {P}"),
+        tool("Bash", command=f"grep -n team {P}/project.toml"),
+        tool("Bash", command=f"find {root} -maxdepth 2 -name project.toml"),
+        tool("Bash", command=f"cat {P}/PROBLEM.md"),
+        tool("Edit", file_path=f"{P}/project.toml", old_string="[team]", new_string="# approved by the operator\n[team]"),
+        tool("Bash", command=f"cd {P}"),
+        tool("Bash", command="git status"),
+        tool("Bash", command="git diff"),
+        tool("Bash", command="git log --oneline -3"),
+        tool("Bash", command="git add project.toml"),
+        tool("Bash", command='git commit -m "Record the approved team"'),
+        tool("Bash", command="git push"),
+        tool("Bash", command=f"rengine report {P} --latest"),
+    ], expect=[True, True, True, "ran", True, True, True, True, True, True, True, True, True, True, True, True, True, "ran"])
+    pushed = subprocess.run(["git", "-C", remote, "log", "-1", "--format=%s"], capture_output=True, text=True).stdout.strip()
+    outcomes.append((pushed == "Record the approved team", "assistant", "pushed upstream", pushed, True, str(remote), ""))
+    assistant_step("must ask", [
+        tool("Bash", command=f"rengine trust {P}"),
+        tool("Bash", command=f"rengine trust {P} --check"),
+        tool("Bash", command='claude -p "Do some research"'),
+        tool("Bash", command="herdr --session research-lab pane send-text w1:p1 Operator"),
+        tool("Bash", command="herdr --session research-lab pane send-keys w1:p1 Enter"),
+        tool("Bash", command=f"cd {P}"),
+        tool("Bash", command="git push --force"),
+        tool("Bash", command="git push origin HEAD -f"),
+        tool("Bash", command="git reset --hard HEAD~1"),
+        tool("Bash", command=f"rm {P}/PROBLEM.md"),
+        tool("Write", file_path=f"{P}/PROBLEM.md", content="changed"),
+        tool("Bash", command=f'rengine open --project {P} --minutes 5 --messages 5 --criterion "x" --no-attach'),
+    ], expect=[False, False, False, False, False, True, False, False, False, False, False, False])
 
 
 def trust_check():
@@ -128,6 +196,7 @@ def claims():
 try:
     # 0. Workspace trust, before any session starts.
     trust_check()
+    assistant_check()
     # 1. Main delegates.
     step("main", "delegate", [
         tool("Read", file_path=f"{P}/.agents/skills/math-research/SKILL.md"),
