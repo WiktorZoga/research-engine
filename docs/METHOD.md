@@ -12,17 +12,13 @@ The method follows [Danus](https://github.com/frenzymath/Danus) and
   primary source and check their hypotheses. Computations run in an isolated
   sandbox without network access.
 - **Every proof is reviewed at a fixed version.** A researcher registers a
-  finished proof, which is stored with its hash. The Verifier, in a separate
-  session, reconstructs the argument, recomputes finite claims with its own code
+  finished proof, which is stored with its hash. A verifier, in a separate
+  session and optionally with a referee in a fresh context, reconstructs the argument, recomputes finite claims with its own code
   and answers `Pass`, `Gaps` or `Fail`. A revision is a new version and needs a
   new review. A proof may depend only on results that passed.
 - **Knowledge accumulates in plain files.** `CONTEXT.md` holds the current state
   in a form Main can read in ten minutes, and `knowledge/` holds the full record.
   The event journal records versions, verdicts and dependencies.
-
-<p align="center">
-  <img src="assets/review-loop.svg" alt="A proof is submitted as a hashed version, checked by the Verifier, and either recorded or returned with findings for a new version.">
-</p>
 
 A model review is evidence, not a formal proof. Research Engine can import a
 certificate from an independent Lean verifier ([VERIFIER.md](VERIFIER.md)).
@@ -38,11 +34,11 @@ draft them for Main. See [Operations](OPERATIONS.md#reports).
 
 ## Roles and skills
 
-The working procedures are short Agent Skills in [`rengine/skills`](../rengine/skills):
-`math-research`, `math-prove`, `math-literature`, `math-experiment`,
-`math-review` and `research-report`. Each session's role is a file in
-[`rengine/roles`](../rengine/roles): Main, researcher, Verifier and the Lab
-Assistant.
+The working procedures are short Agent Skills, listed in
+[skills/](../skills/README.md). Each role is a file in
+[`rengine/roles`](../rengine/roles): the Lab Assistant, Main, researcher and
+verifier sessions, and the optional Consultant, referee and Writer, which are
+read-only subagents.
 
 ## The dashboard
 

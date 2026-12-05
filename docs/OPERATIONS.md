@@ -6,7 +6,8 @@
 dashboard at `http://localhost:8099` for every project under
 `~/research-projects`, and the **Research Lab** workspace with three tabs:
 Dashboard (its server), Terminal and Assistant. Each project opened with
-`--project` gets its own workspace with Main, both researchers and the Verifier.
+`--project` gets its own workspace with a tab for Main, each researcher and each
+verifier.
 Running the command again reuses what is already running and starts no model
 window. Return to the lab with `herdr --session research-lab`.
 
@@ -28,8 +29,9 @@ again.
 
 ## A first project
 
-Write a `PROBLEM.md` with the question, its definitions and what would count as
-progress. If earlier work exists, add a `CONTEXT.md` with what is proved, what
+The [research-setup](../skills/research-setup/SKILL.md) skill walks an agent
+through this with you. Write a `PROBLEM.md` with the question, its definitions
+and what would count as progress. If earlier work exists, add a `CONTEXT.md` with what is proved, what
 failed and why, and the relevant literature. Do not put directions or expected
 answers into either file.
 
@@ -40,14 +42,8 @@ git -C "$project" add . && git -C "$project" commit -m "Record the problem"
 rengine open --project "$project"
 ```
 
-The project gets a Herdr workspace with four tabs. The capture below shows it
-before any model starts.
-
-<p align="center">
-  <img src="assets/herdr-workspace.png" width="800" alt="Herdr shows the finite-trees workspace with tabs named Main, Researcher 1, Researcher 2 and Verifier.">
-</p>
-
-Start a research window with an explicit budget:
+The project gets a Herdr workspace with one tab per session. Start a research
+window with an explicit budget:
 
 ```bash
 rengine open --project "$project" --model opus --minutes 60 --messages 16 \

@@ -48,7 +48,7 @@ An experiment script runs in bubblewrap without network, credentials or access
 to the journal, inside a systemd user-scope cgroup that limits CPU, memory and
 processes, and under a time limit. If the isolation cannot be created, the
 script does not run. A shared limit for all computations can be set with the
-[rengine-compute.slice](../examples/compute/rengine-compute.slice) unit in
+[rengine-compute.slice](../scripts/rengine-compute.slice) unit in
 `~/.config/systemd/user/`. `rengine doctor .` checks network isolation and user
 scopes.
 

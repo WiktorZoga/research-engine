@@ -12,7 +12,7 @@ session worktrees and process state live in the ignored `runtime/`.
 | --- | --- |
 | `cli.py`, `project.py` | Commands; creating and configuring a project |
 | `native.py`, `herdr.py`, `researcher.py`, `supervised.py`, `prechecks.py` | Claude Code sessions in Herdr, their permissions and message limit; worktrees, assignments, submissions (rejecting empty proofs) and reviews |
-| `roles/`, `skills/`, `skills.py`, `contracts.py` | Session roles and the research skills installed into projects |
+| `roles/`, `skills/`, `skills.py`, `contracts.py` | Session and subagent roles, and the research skills installed into projects ([index](../skills/README.md)) |
 | `store.py`, `inspection.py` | Event journal, proof graph and read views |
 | `tools.py`, `literature.py`, `matlas.py`, `openalex.py`, `knowledge.py`, `bm25.py` | Literature gateway with its query policy; recorded sources |
 | `experiments.py`, `sandbox.py` | Isolated computation |
@@ -21,4 +21,31 @@ session worktrees and process state live in the ignored `runtime/`.
 | `verify.py`, `lean_kit.py`, `lean_support/` | Local Lean checks and import of signed certificates |
 | `health.py` | `rengine doctor` |
 
-[Operations](OPERATIONS.md) · [Security](SECURITY.md) · [Dashboard API](FRONTEND_CONTRACT.md)
+In the [diagram](assets/architecture.svg), the **Global Memory** is the
+Markdown a human and Main read: `CONTEXT.md`, `OVERVIEW.md` and `knowledge/`.
+The **Fact Graph** is the journal in `events/` with the snapshots it points to:
+proof versions, reviews pinned to versions, dependencies, experiments,
+literature reads and imported Lean certificates.
+
+## Dashboard API
+
+All routes are GET on loopback. `/api/projects` lists the projects; each
+project's views are under `/api/p/{project}/…`. The `revision` field of a
+response is the number of journal events read.
+
+| Route | Content |
+| --- | --- |
+| `/lab` | The sessions, their status, assignments and checkpoints; the window budget |
+| `/history` | Recent events and the public SendMessage lines |
+| `/notebook` | Reports: `title`, `body` (Markdown with TeX), `window`, `author`, `revises` |
+| `/library` | `knowledge/*.md` cards by role, and the literature sources |
+| `/note/{name}` | One note from `knowledge/` |
+| `/knowledge`, `/knowledge/{kind}/{id}` | Recorded techniques, results and applications |
+| `/claim/{id}` | An exact proof version, its reviews and dependencies |
+| `/experiment/{n}` | Script, scope, method and result of a computation |
+| `/file/{path}` | A file under `figures/`, `evidence/`, `experiments/` or `knowledge/` that a report links to |
+
+The dashboard does not read terminal contents or transcripts.
+
+[Operations](OPERATIONS.md) · [Security](SECURITY.md) ·
+[Development](../skills/research-development/SKILL.md)

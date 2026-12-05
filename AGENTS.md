@@ -1,17 +1,16 @@
 # Research Engine
 
-Read [README.md](README.md) for setup, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-for the module map and [docs/SECURITY.md](docs/SECURITY.md) before changing a
-trust boundary.
+To install it, start a project or run research, follow the skills in
+[skills/](skills/README.md): research-setup, research-ops and
+research-development. Detail is in [docs/](docs/).
 
-- Role texts live in `rengine/roles`; research procedures in `rengine/skills`,
-  which are installed into projects. Operator and developer skills live in
-  `.agents/skills` of this repository.
-- Use fixture executables in automated tests. Run a live model only after the
-  operator has approved the environment and budget.
+- Roles live in `rengine/roles`; research skills in `rengine/skills`, which are
+  installed into projects; this repository's own skills in `skills/`.
+- Never start a model window without a budget the user approved in the
+  conversation. Use fixture executables in automated tests.
 - Keep the review boundary: a model review is evidence; only the independent
   Lean verifier certifies.
 - Keep provider credentials, signing keys and verifier registries outside the
-  engine and project repositories.
+  engine and project repositories, and private research out of this one.
 - Keep upstream provenance in source headers and NOTICE.
 - Run `python -m unittest discover -s tests -v` before handoff.
