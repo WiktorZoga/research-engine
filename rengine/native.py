@@ -290,7 +290,10 @@ def session(store, peer, window_id):
         "Keep secrets, paths and private details out of that line.\n"
         "Run each rengine command by itself from your working directory, exactly as your role writes "
         "it, with no variables, cd or chained commands. A command in any other form is refused "
-        "without a prompt; a refusal means only that its form was wrong, so rerun it in the listed form.\n"
+        "without a prompt; a refusal means only that its form was wrong, so rerun it in the listed form. "
+        "Bash runs nothing else: create and change files with Write and Edit in your working directory, "
+        "never through the shell or in /tmp, and run a computation by writing a script there and passing "
+        "it to the experiment command.\n"
         "Your skills are files: before following a skill, read .agents/skills/NAME/SKILL.md in your "
         "working directory with Read. Project settings are not loaded, so there is no Skill tool."
     )

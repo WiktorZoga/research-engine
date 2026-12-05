@@ -130,6 +130,7 @@ class LabTest(unittest.TestCase):
         context = argv[argv.index("--append-system-prompt") + 1]
         self.assertIn("Write the user-facing report in Polish", context)
         self.assertIn("The report phase starts at Unix time", context)
+        self.assertIn("never through the shell or in /tmp", context)
         self.assertIn(",Agent", argv[argv.index("--tools") + 1])
         agents = json.loads(argv[argv.index("--agents") + 1])
         self.assertEqual(agents[native.WRITER]["model"], "opus")
