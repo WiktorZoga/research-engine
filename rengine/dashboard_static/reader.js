@@ -172,6 +172,9 @@ export async function overview({ lab, detail }) {
         lab.last_at ? h('span', {}, 'Last change ', when(lab.last_at, false, { style: 'ago' })) : null],
       lead: intro ? h('div', { class: 'lead' }, prose(intro, 'problem'), rest ? details('Full problem', prose(rest, 'problem')) : null) : null,
     }),
+    lab.project.overview ? h('section', { class: 'section overview-text', 'aria-labelledby': 's-state' },
+      h('div', { class: 'section-head' }, h('h2', { id: 's-state' }, 'State of research')),
+      linkify(prose(lab.project.overview.replace(/^#\s+.+\n?/, ''), 'reading'), lab)) : null,
     section('Latest report', latest
       ? h('div', { class: 'report-teaser' },
         h('a', { class: 'report-title', href: to(`/reports/${latest.id}`) }, inline(latest.title)),
@@ -246,21 +249,46 @@ function sources(lab, library) {
 const noteText = (note) => (typeof note === 'string' ? note : note?.body || '');
 const sourceMeta = (source) => [(source.authors || []).join(', '), source.published ? source.published.slice(0, 4) : null].filter(Boolean).join(' · ');
 
+// Knowledge notes by their mathematical role; the server reads the role from the file name.
+const SHELVES = [['results', 'Results'], ['conjectures', 'Conjectures'], ['refuted', 'Counterexamples and failed approaches'],
+  ['open', 'Open problems and directions'], ['evidence', 'Experiments and numerical evidence'], ['literature', 'Literature'],
+  ['definitions', 'Definitions and formulations'], ['other', 'Other notes']];
+
+const noteHref = (note) => to(`/library/${encodeURIComponent(`note:${note.name}`)}`);
+
+function noteList(notes, lab) {
+  return h('ul', { class: 'note-list' }, notes.map((note) => h('li', {},
+    h('a', { class: 'source-title', href: noteHref(note) }, inline(note.title)),
+    note.summary ? linkify(prose(note.summary, 'reading excerpt'), lab) : null)));
+}
+
 export async function library({ lab, detail }) {
   const library = await detail('/library');
   const rows = sources(lab, library);
-  const { notes } = library;
+  const notes = library.notes;
+  const guide = notes.find((note) => note.shelf === 'guide');
+  const extra = {
+    results: lab.claims.length ? more(to('/claims'), `All ${plural(lab.claims.length, 'registered result')} with their reviews`) : null,
+    evidence: lab.experiments.length ? more(to('/experiments'), `All ${plural(lab.experiments.length, 'recorded experiment')}`) : null,
+  };
+  const shelves = SHELVES.map(([key, title]) => {
+    const shelved = notes.filter((note) => note.shelf === key);
+    const papers = key === 'literature' && rows.length ? sourceList(rows) : null;
+    return shelved.length || extra[key] || papers ? section(title, shelved.length ? noteList(shelved, lab) : null, extra[key] || null, papers) : null;
+  });
   return page(
-    header('Library', { lead: h('p', { class: 'lead muted' }, 'Papers found and read by the researchers, with the results taken from them.') }),
-    notes.length ? section('Project notes', h('ul', { class: 'plain-list' }, notes.map((name) => h('li', {},
-      h('a', { href: to(`/library/${encodeURIComponent(`note:${name}`)}`) }, name))))) : null,
-    rows.length ? h('ol', { class: 'source-list' }, rows.map((source) => h('li', {},
+    header('Library', { lead: h('p', { class: 'lead muted' }, 'The project\'s mathematical record, by what each part establishes.',
+      guide ? [' ', h('a', { href: noteHref(guide) }, 'How it is organized')] : null) }),
+    shelves.some(Boolean) ? shelves : empty('Nothing recorded yet', 'Notes appear here as Main writes knowledge/ and researchers read the literature.'));
+}
+
+function sourceList(rows) {
+  return h('ol', { class: 'source-list' }, rows.map((source) => h('li', {},
       h('a', { class: 'source-title', href: to(`/library/${encodeURIComponent(source.id)}`) }, inline(source.title)),
       h('p', { class: 'meta-line small' }, h('span', {}, sourceMeta(source)),
         h('span', {}, source.inspected ? 'Text read' : 'Found by search, not read'),
         source.results?.length ? h('span', {}, plural(source.results.length, 'result') + ' taken') : null),
-      noteText(source.note) ? prose(firstParagraph(noteText(source.note)), 'reading excerpt') : null)))
-      : empty('No sources yet', 'Sources appear when researchers search or read the literature.'));
+      noteText(source.note) ? prose(firstParagraph(noteText(source.note)), 'reading excerpt') : null)));
 }
 
 function locator(location) {

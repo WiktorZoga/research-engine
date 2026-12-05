@@ -1,4 +1,5 @@
 import hashlib
+import re
 from pathlib import Path
 import tomllib
 
@@ -42,4 +43,8 @@ def load(root):
             or any(not isinstance(query, str) or not 1 <= len(query) <= 2000 or query != query.strip()
                    for query in policy.get("public_queries", []))):
         raise ValueError("Expected boolean literature switches and a list of public queries")
+    team = config.get("team", {})
+    model = team.get("writer", {}).get("model", "inherit") if isinstance(team, dict) and isinstance(team.get("writer", {}), dict) else None
+    if model is None or not isinstance(model, str) or not re.fullmatch(r"[a-z0-9][a-z0-9.\[\]-]{0,63}", model):
+        raise ValueError("Set [team.writer] model to a Claude model name or inherit")
     return config, problem.decode()

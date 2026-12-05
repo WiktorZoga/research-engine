@@ -8,7 +8,8 @@ When `rengine open` receives a model and a budget, the launcher:
   subscription login;
 - ignores user settings, claude.ai connectors and MCP servers;
 - enables only `Read`, `Write`, `Edit`, `Glob`, `Grep`, `ListAgents`,
-  `SendMessage` and `Bash`, without the built-in WebSearch and WebFetch;
+  `SendMessage` and `Bash`, without the built-in WebSearch and WebFetch, and
+  for Main the `Agent` tool when the Scientific Writer is configured;
 - uses Claude Code tool settings to block reads and writes outside the
   session's working directories;
 - allows in `Bash` only the `rengine` commands intended for the role and
@@ -23,6 +24,11 @@ A hook before each SendMessage enforces the shared message limit. The first line
 of a message, prefixed `Operator: `, may appear on the dashboard. The hook
 rejects previews longer than 240 characters, along with previews that match
 patterns for credentials, addresses and absolute paths.
+
+A second hook checks every `Agent` call. Claude Code starts its built-in
+subagents without asking, so the hook admits only Main's `scientific-writer`,
+which has `Read`, `Glob` and `Grep` and runs under Main's permission settings.
+It cannot write files, run commands or publish.
 
 ## Literature
 

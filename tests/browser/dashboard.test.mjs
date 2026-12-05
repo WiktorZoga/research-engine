@@ -67,8 +67,14 @@ test('report math links to the proof and its exact-version review', async (t) =>
 });
 
 test('Library renders project Markdown and Sessions shows live status and checkpoints', async (t) => {
-  const page = await open(t, 'p/parity/library');
-  await page.getByRole('link', { name: 'LITERATURE.md' }).click();
+  const page = await open(t, 'p/parity');
+  await page.getByRole('heading', { name: 'State of research' }).waitFor();
+  await page.getByText('Every even square is divisible by').waitFor();
+  await page.getByRole('link', { name: 'Library', exact: true }).click();
+  await page.getByRole('heading', { name: 'Counterexamples and failed approaches' }).waitFor();
+  await page.getByText('Odd squares are not even.').waitFor();
+  await page.getByRole('heading', { name: 'Literature' }).waitFor();
+  await page.getByRole('link', { name: 'Baseline results' }).click();
   await page.getByRole('heading', { name: 'Baseline results' }).waitFor();
   await page.locator('main .katex').first().waitFor();
   await page.getByRole('link', { name: 'Sessions', exact: true }).click();

@@ -5,12 +5,14 @@ Claude Code sends back are appended to results.jsonl. Requests without tools get
 """
 import json
 import sys
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(sys.argv[1])
 PORT = int(sys.argv[2])
 counter = {"n": 0}
+lock = threading.Lock()
 
 
 def sse(handler, events):
@@ -56,6 +58,10 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(payload); return
         if not body.get("tools"):
             return sse(self, message([{"type": "text", "text": "ok"}], "end_turn"))
+        with lock:
+            return self.answer(body)
+
+    def answer(self, body):
         logged = HERE / "logged.json"
         seen = set(json.loads(logged.read_text())) if logged.exists() else set()
         for turn in body["messages"]:
@@ -73,12 +79,18 @@ class Handler(BaseHTTPRequestHandler):
                     with (HERE / "results.jsonl").open("a") as log:
                         log.write(json.dumps({"id": block["tool_use_id"], "error": bool(block.get("is_error")),
                                               "text": text[:2000]}) + "\n")
-        script = json.loads((HERE / "script.json").read_text())
-        state = HERE / "position"
+        # Items marked "for": "writer" go to the Scientific Writer subagent, the rest to the session,
+        # each in its own order, because the subagent runs alongside its parent.
+        system = json.dumps(body.get("system", ""))
+        agent = "writer" if "Scientific Writer" in system or "mathematical exposition for a human" in system else "session"
+        script = [item for item in json.loads((HERE / "script.json").read_text()) if item.get("for", "session") == agent]
+        state = HERE / f"position-{agent}"
         position = int(state.read_text()) if state.exists() else 0
         if position < len(script):
             state.write_text(str(position + 1))
-            return sse(self, message([script[position]], "tool_use"))
+            item = {key: value for key, value in script[position].items() if key != "for"}
+            # A text item ends the current agent's turn, so a subagent can return to its parent.
+            return sse(self, message([item], "end_turn" if item["type"] == "text" else "tool_use"))
         return sse(self, message([{"type": "text", "text": "done"}], "end_turn"))
 
     def do_GET(self):

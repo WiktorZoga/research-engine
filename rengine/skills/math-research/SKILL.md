@@ -81,8 +81,14 @@ on the others; something found on one route may unblock another.
 After every round, update CONTEXT.md: new results with their evidence level,
 refuted statements with the counterexample, dead ends with the reason. It should
 read in ten minutes. Longer write-ups go in the project's knowledge files, linked
-from CONTEXT.md. Record a major decision (choosing, parking or dropping a route)
+from CONTEXT.md. Keep those files by mathematical role, because the dashboard's
+Library groups them by name: `RESULTS.md`, `CONJECTURES.md`, `REFUTED.md`
+(counterexamples and failed approaches), `OPEN.md`, `EVIDENCE.md` (experiments
+and numerical observations), `LITERATURE.md` and `FORMULATIONS.md` (definitions
+and equivalent formulations). Record a major decision (choosing, parking or dropping a route)
 with the alternatives, the evidence and the condition for returning to it.
 
 Keep a short checkpoint: the current question, the obstruction, the evidence and
-the next step. Judge the session by what was proved or refuted.
+the next step. At the end of each window, also bring OVERVIEW.md up to date for
+the human reader, as the research-report skill describes. Judge the session by
+what was proved or refuted.

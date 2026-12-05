@@ -32,3 +32,5 @@ report = project / "REPORT.md"
 report.write_text(f"# Parity report\n\nThe [result](claim:{claim}) follows from $n^2=4k^2$.\n")
 synthesis.publish_markdown(store, report, native.budget(store)["started"])
 (project / "knowledge" / "LITERATURE.md").write_text("# Baseline results\n\nWrite $n=2k$.\n")
+(project / "knowledge" / "REFUTED.md").write_text("# Refuted statements\n\nOdd squares are not even.\n")
+(project / "OVERVIEW.md").write_text("# Overview\n\nEvery even square is divisible by $4$.\n")

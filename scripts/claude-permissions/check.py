@@ -32,6 +32,8 @@ problem.write_text("# Leaves\n\nProve that a finite tree on at least two vertice
 project = WORK / "lab" / "finite-trees"
 project.parent.mkdir()
 subprocess.run(["rengine", "new", project, problem], check=True, capture_output=True)
+with (project / "project.toml").open("a") as config:
+    config.write('\n[team.writer]\nmodel = "claude-sonnet-5-5"\n')
 git = ["git", "-C", project, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid"]
 subprocess.run([*git, "add", "."], check=True)
 subprocess.run([*git, "commit", "-qm", "Problem"], check=True)
@@ -57,23 +59,27 @@ def tool(name, **arguments):
 def step(peer, label, calls, expect=True):
     """Run one session turn; `expect` is True (all allowed), False (all refused) or a list per call."""
     (STATE / "script.json").write_text(json.dumps(calls))
-    (STATE / "position").unlink(missing_ok=True)
+    for name in ("position-session", "position-writer"):
+        (STATE / name).unlink(missing_ok=True)
     before = (STATE / "results.jsonl").read_text().count("\n") if (STATE / "results.jsonl").exists() else 0
     argv = ["claude", "-p", "Begin.", "--model", "claude-sonnet-5-5", "--permission-mode", "acceptEdits",
             "--setting-sources", "", "--strict-mcp-config",
             "--settings", json.dumps(native.settings(store, peer, window["id"])),
-            "--tools", "Read,Write,Edit,Glob,Grep,ListAgents,SendMessage,Bash", "--disallowedTools", "mcp__*",
-            "--append-system-prompt", native.role_text(store, peer)]
+            "--tools", "Read,Write,Edit,Glob,Grep,ListAgents,SendMessage,Bash" + (",Agent" if peer == "main" else ""),
+            "--disallowedTools", "mcp__*", "--append-system-prompt", native.role_text(store, peer)]
+    if peer == "main":
+        argv += ["--agents", json.dumps(native.writer(store))]
     run = subprocess.run(argv, cwd=wt[peer], env=env, capture_output=True, text=True, timeout=120)
     rows = [json.loads(line) for line in (STATE / "results.jsonl").read_text().splitlines()[before:]]
     by_id = {row["id"]: row for row in rows}
+    calls = [call for call in calls if call["type"] == "tool_use"]
     expectations = expect if isinstance(expect, list) else [expect] * len(calls)
     for call, wanted in zip(calls, expectations):
         row = by_id.get(call["id"], {"error": True, "text": f"no result (exit {run.returncode}) {run.stderr[-300:]}"})
-        refused = row["error"] and any(word in row["text"] for word in ("Permission", "denied", "outside", "blocked"))
+        refused = row["error"] and any(word in row["text"] for word in ("Permission", "denied", "outside", "blocked", "report phase", "No such tool", "Only Main may call"))
         allowed = not row["error"]
         ok = allowed if wanted else refused
-        shown = call["input"].get("command") or call["input"].get("file_path")
+        shown = call["input"].get("command") or call["input"].get("file_path") or call["input"].get("subagent_type")
         outcomes.append((ok, peer, label, "allowed" if allowed else ("refused" if refused else "failed"), wanted, shown, row["text"][:240]))
     return rows
 
@@ -159,7 +165,38 @@ try:
         tool("Read", file_path=f"{wt['verifier']}/{third}.input.md"),
         tool("Write", file_path=f"{wt['verifier']}/{third}.md", content="# Pass\n\nUses the reviewed lower bound correctly.\n"),
     ])
-    # 7. Main records, publishes the report and writes the checkpoint and context.
+    # 7. In the report phase Main asks no new questions and briefs the Scientific Writer. The Writer
+    #    reads the records and returns drafts as text; it cannot write, publish or touch the journal.
+    #    Built-in subagents stay closed to Main, and researchers cannot call the Writer.
+    budget_path = store.runtime / native.BUDGET
+    budget_path.write_text(json.dumps({**json.loads(budget_path.read_text()), "report_at": time.time() - 1}))
+    step("main", "report phase", [
+        tool("Bash", command=f'rengine researcher {P} assign researcher-1 "A new question in the report phase."'),
+    ], expect=False)
+    overview = "# Overview\n\nBoth bounds on the number of leaves are proved and reviewed.\n"
+    def writer_call(name, **arguments):
+        return {**tool(name, **arguments), "for": "writer"}
+
+    step("main", "writer", [
+        tool("Agent", subagent_type=native.WRITER, description="Draft the report",
+             prompt=f"Draft REPORT-draft.md and OVERVIEW.md in English. Claims: {second} (Pass), {third} (Pass)."),
+        writer_call("Read", file_path=f"{P}/.agents/skills/research-report/SKILL.md"),
+        writer_call("Read", file_path=f"{wt['verifier']}/{second}.md"),
+        writer_call("Write", file_path=f"{P}/REPORT-draft.md", content=f"# Leaves in finite trees\n\n[lower bound](claim:{second})\n"),
+        writer_call("Write", file_path=f"{P}/OVERVIEW.md", content=overview),
+        writer_call("Bash", command=f"rengine report {P} --publish REPORT-draft.md"),
+        writer_call("Write", file_path=f"{P}/events/forged.json", content="{}"),
+        writer_call("Write", file_path=f"{P}/proofs/forged.md", content="x"),
+        {"type": "text", "text": "Draft written: REPORT-draft.md, OVERVIEW.md.", "for": "writer"},
+    ], expect=[True, True, True, False, False, False, False, False])
+    step("main", "other subagents", [
+        tool("Agent", subagent_type="general-purpose", description="Other work", prompt="Run a computation."),
+        tool("Agent", subagent_type="Explore", description="Search", prompt="Search the project."),
+    ], expect=False)
+    step("researcher-1", "no subagents", [
+        tool("Agent", subagent_type=native.WRITER, description="Draft", prompt="Write a report."),
+    ], expect=False)
+    # 8. Main records, publishes the report and writes the checkpoint and context.
     report = f"# Leaves in finite trees\n\nThe [lower bound](claim:{second}) and the [characterization](claim:{third}) passed review.\n"
     step("main", "report", [
         tool("Bash", command=f"rengine review {P} record {third} {wt['verifier']}/{third}.md --reviewer Verifier"),

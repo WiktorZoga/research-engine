@@ -176,12 +176,21 @@ def citations(state, journal):
     return {source: sorted(numbers) for source, numbers in cited.items()}
 
 
+def overview_text(store):
+    """OVERVIEW.md: the human-facing account of the problem that Main keeps current."""
+    path = store.root / "OVERVIEW.md"
+    if path.resolve() != path or not path.is_file():
+        return None
+    with path.open(encoding="utf-8", errors="replace") as stream:
+        return stream.read(200000)
+
+
 def lab(store, state, *, agent_rows=None, herdr_session=herdr.SESSION):
     session = inspection.activity(store, state, agent_rows=agent_rows, herdr_session=herdr_session)
     journal = Journal(state)
     return {"revision": len(state.events), "project": {"name": store.root.name,
             "problem": (store.root / "PROBLEM.md").read_text()[:20000],
-            "demo": (store.root / "DEMO.md").is_file()},
+            "demo": (store.root / "DEMO.md").is_file(), "overview": overview_text(store)},
             "campaign": session["campaign"], "budget": session["budget"],
             "claims": claim_rows(state, journal), "researchers": session["researchers"],
             "last_at": next((row["at"] for row in reversed(journal.entries) if row["at"]), None),

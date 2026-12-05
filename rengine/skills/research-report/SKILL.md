@@ -1,30 +1,93 @@
 ---
 name: research-report
-description: Write a report that tells a mathematician what the project established, where it is stuck, and what deserves attention next.
+description: Write a mathematical exposition of what the project has established, where it is stuck and what deserves attention next, as a window report or as OVERVIEW.md.
 ---
 <!-- Adapted from frenzymath/Pharos@745be07 agents/contracts/reporter.md and
 agents/skills/reporter, Danus@6d92e8d agents/skills/human-summary/REPORT_WRITER_PROMPT.md. Apache-2.0. -->
 
-Read the latest checkpoints, proofs, reviews, experiments and CONTEXT.md. Write
-in the language the operator uses.
+A report is a piece of mathematics written for a mathematician, not a log of
+what the agents did. Someone returning after a week should be able to state the
+main results precisely, see why they hold and how firmly, and choose the next
+mathematical step. Write in the project's report language, with TeX for
+mathematics.
 
-1. **Question and motivation.** What was asked and why it matters.
-2. **Known before.** Relevant prior results, including those supplied at the
-   start, with sources.
-3. **New results.** Each with its statement, the idea of its proof, and its
-   evidence level: computation (with its domain), unreviewed proof, model review,
-   or independent certification.
-4. **Conjectures.** The evidence for each, its range, and any failed
-   generalization.
-5. **Failed approaches.** Only those whose obstruction changed a decision.
-6. **Open questions and the next step.**
+## Two kinds of text
 
-Explain the mechanism of each result with a small example or the decisive step.
-Introduce notation before using it. For a partial result give the strongest
-statement established and the missing inference. Keep known, new, conjectured
-and open apart. Cut repetition and praise; keep an identifier only where the
-reader needs it to check something. Leave sessions, models and timings out, or
-put them in a short appendix.
+- **Window report.** What this window changed in the mathematics. It must stand
+  on its own: give the definitions and the earlier results a reader needs to
+  follow the new work, but only those.
+- **OVERVIEW.md.** The current state of the problem for a human reader. The
+  dashboard shows it under the problem statement, so do not repeat PROBLEM.md.
+  It covers the main results, the state of knowledge, the obstructions, open
+  problems, directions and recent progress. Replace outdated text instead of
+  appending, keep "Recent progress" to the last few windows with dates, and link
+  `knowledge/` notes for detail instead of copying them. It should be readable
+  in fifteen minutes.
 
-The report is good when someone returning after a week can repeat the main
-claims, see why they hold, and choose the next mathematical step.
+## Sources and statuses
+
+Read PROBLEM.md, CONTEXT.md, OVERVIEW.md, the relevant `knowledge/` notes,
+CHECKPOINT.md, every proof registered or revised in the window, its review
+files, experiment records and the previous report. Take each status from the
+journal (`rengine status PROJECT`) and the reviews, never from memory.
+
+| Status | Meaning in the text |
+| --- | --- |
+| Lean certificate | accepted by an independent verifier against a frozen statement |
+| model review: Pass | a referee model found no error or gap; not a formal proof |
+| model review: Gaps or Fail | not established; say what the review found |
+| unreviewed proof | written, not yet reviewed |
+| exact computation | exhaustive over a stated finite range, by recorded code |
+| Monte Carlo | statistical evidence, never a proof |
+
+A report contains no result that is not in the records. When a proof is
+incomplete, give the strongest statement established and the missing step.
+
+## What a good report contains
+
+Use what the material supports and leave out a section that would be empty. A
+short window gives a short report, but every statement in it is precise.
+
+1. **Provenance line.** Date, the window or records it covers, and whether any
+   result has had human review.
+2. **Summary.** A few numbered points a reader could repeat: the question, the
+   main difficulty, what is established at which status, the obstruction, and
+   where things stand.
+3. **Model and definitions.** Define every object and every piece of notation
+   before using it, as a theorem would. Include the motivation and the
+   literature, separating what was read in the primary source from leads.
+4. **The smallest example** that shows the central phenomenon: a configuration,
+   a computed case, a counterexample.
+5. **Results.** Each as a statement with its hypotheses, set as a bold
+   **Theorem.**, **Lemma.**, **Proposition.** or **Conjecture.** paragraph
+   (or the report language's word for it). Then the proof, or its idea with
+   the decisive step, its status with a `[result](claim:ID)` link, the review's
+   findings if any, and what the result does and does not imply. A table of
+   results and statuses helps when there are more than a few.
+6. **Obstructions and failed approaches.** The mechanism that defeats an
+   approach, and a table of refuted statements with where each fails and how
+   that was established. Include only failures that change a decision.
+7. **Numerical observations**, each with its range and method.
+8. **Conjectures, open problems and directions.** Label directions and your
+   assessment as opinions, and give each direction the evidence that would
+   abandon it.
+9. **Evidence levels** used in the text, if the reader may not know them.
+
+Sessions, message counts, models and timings stay out of the body. If an
+operational problem affects how to read the results, such as a computation that
+could not run, say so in one sentence at the end.
+
+## Figures and tables
+
+Use a table, plot or diagram where it makes the mathematics easier to see: a
+configuration, the shape of a function, a comparison of bounds, data from an
+experiment. Plot only recorded data from code in the project, put the image in
+`figures/` and link it as `![caption](figures/NAME.png)`; say in the caption
+where the data come from. Small configurations can be drawn in a code block.
+
+## Before publishing
+
+Check that every result cited has the status the journal gives, every number
+matches its source, every symbol is defined before use, nothing is upgraded and
+the report agrees with CHECKPOINT.md and OVERVIEW.md. Main publishes with
+`rengine report PROJECT --publish FILE`.

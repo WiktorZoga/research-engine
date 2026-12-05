@@ -10,6 +10,7 @@ import shlex
 import subprocess
 import sys
 import time
+import tomllib
 import uuid
 
 from . import researcher, skills, synthesis
@@ -55,6 +56,34 @@ def safe_preview(text):
 
 
 
+WRITER = "scientific-writer"
+
+
+def report_reserve(minutes):
+    """Seconds kept at the end of a window for reviews, the report and the checkpoint."""
+    return min(minutes * 60, max(180, min(1200, minutes * 15)))
+
+
+def report_phase(store):
+    """True once an open window has reached the time kept for reporting."""
+    window = budget(store)
+    return bool(window) and not window.get("stopped") and window.get("report_at", window["deadline"]) <= time.time() < window["deadline"]
+
+
+def writer(store):
+    """The optional Scientific Writer, a subagent of Main, from [team.writer] in project.toml."""
+    path = store.root / "project.toml"
+    config = tomllib.loads(path.read_text()) if path.is_file() else {}
+    if "writer" not in config.get("team", {}):
+        return None
+    team = config["team"]["writer"]
+    description = ("Drafts the mathematical report and OVERVIEW.md from the project's sources and returns "
+                   "them as text. Use it after the research results and reviews of the window are recorded.")
+    # Read-only: the Writer returns drafts, and Main writes, checks and publishes them.
+    return {WRITER: {"description": description, "prompt": instructions_for("native_writer"),
+                     "tools": ["Read", "Glob", "Grep"], "model": team.get("model", "inherit")}}
+
+
 def budget(store):
     path = store.runtime / BUDGET
     return json.loads(path.read_bytes()) if path.is_file() else {}
@@ -87,6 +116,7 @@ def prepare(store, model, minutes, messages, resume, *, criterion=None):
             "id": uuid.uuid4().hex,
             "sessions": sessions if resume else {peer: str(uuid.uuid4()) for peer in PEERS},
             "started": started, "deadline": started + minutes * 60, "limit": messages,
+            "report_at": started + minutes * 60 - report_reserve(minutes),
             "calls": [], "resume": resume,
         }
         if criterion is not None:
@@ -104,6 +134,11 @@ def stop(store):
 
 
 def guard(store, window_id, peer, hook_input):
+    if hook_input.get("tool_name") == "Agent":
+        # Claude Code launches its built-in subagents without asking, so the hook admits only the Writer.
+        if peer != "main" or not writer(store) or hook_input.get("tool_input", {}).get("subagent_type") != WRITER:
+            raise ValueError(f"Only Main may call a subagent, and only {WRITER}")
+        return
     if hook_input.get("tool_name") != "SendMessage":
         raise ValueError("Expected a native SendMessage hook")
     with store.lock(BUDGET + ".lock"):
@@ -166,6 +201,9 @@ def settings(store, peer, window_id):
         )]
         allow += [f"Bash(rengine claim {project} *)", f"Bash(rengine report {project} --latest)",
                   f"Bash(rengine status {project})"]
+        if writer(store):
+            # Only the Writer: other subagent types would ask, and asking is refused.
+            allow.append(f"Agent({WRITER})")
     else:
         # Researchers and the verifier compute for themselves, only in the isolated runner.
         allow += [f"Bash(rengine researcher {project} experiment {peer} --own-worktree *)",
@@ -179,10 +217,10 @@ def settings(store, peer, window_id):
         "remoteControlAtStartup": False,
         "permissions": {"allow": allow, "deny": deny, "denyInsteadOfPrompting": True,
                         "blockReadsOutsideWorkingDirectories": True, "blockWritesOutsideWorkingDirectories": True},
-        "hooks": {"PreToolUse": [{"matcher": "SendMessage", "hooks": [{
+        "hooks": {"PreToolUse": [{"matcher": tool, "hooks": [{
             "type": "command", "command": command[0], "args": command[1:],
             "onFailure": "block", "timeout": 10,
-        }]}]},
+        }]} for tool in ("SendMessage", "Agent")]},
     }
 
 
@@ -242,6 +280,9 @@ def session(store, peer, window_id):
         f"Use only these local peers through ListAgents and SendMessage: {names}.\n"
         f"Round workspace paths:\n{worktrees}\n"
         f"Approved window ends at Unix time {window['deadline']:.0f}. "
+        f"The report phase starts at Unix time {window.get('report_at', window['deadline']):.0f}: from then on Main "
+        "asks no new research questions, researchers register what they have, the Verifier finishes open "
+        "reviews, and Main writes the report, OVERVIEW.md, CONTEXT.md and CHECKPOINT.md. "
         f"The four peers share at most {window['limit']} SendMessage calls, including idle subscriptions. "
         "Attach notify_when_idle to a task message when useful. Treat idle notices as status, "
         "and never acknowledge each other's acknowledgments. Record a useful checkpoint early. "
@@ -253,13 +294,20 @@ def session(store, peer, window_id):
         "Your skills are files: before following a skill, read .agents/skills/NAME/SKILL.md in your "
         "working directory with Read. Project settings are not loaded, so there is no Skill tool."
     )
+    team_writer = writer(store) if peer == "main" else None
     if peer == "main":
         context += "\n" + synthesis.report_language_instruction(store.root)
+        if team_writer:
+            context += (f"\nThe {WRITER} subagent is available through the Agent tool. Brief it in the report "
+                        "phase as the research-report skill describes; it returns drafts as text, and you check, "
+                        "save and publish them.")
     argv = client_command(role_text(store, peer), peer_name(store, peer), row["model"], context)
-    tools = "Read,Write,Edit,Glob,Grep,ListAgents,SendMessage,Bash"
+    tools = "Read,Write,Edit,Glob,Grep,ListAgents,SendMessage,Bash" + (",Agent" if team_writer else "")
     argv += ["--permission-mode", "acceptEdits", "--setting-sources", "",
              "--strict-mcp-config", "--settings", json.dumps(settings(store, peer, window_id)),
              "--tools", tools, "--disallowedTools", "mcp__*", "--system-prompt-snapshot", "off"]
+    if team_writer:
+        argv += ["--agents", json.dumps(team_writer)]
     argv += ["--resume" if window["resume"] else "--session-id", window["sessions"][peer]]
     if peer == "main" and (criterion := window.get("criterion")):
         argv += ["--", f"Begin the approved research window. Stopping criterion: {criterion}"]

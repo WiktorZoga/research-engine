@@ -15,9 +15,17 @@ recomputation by different code. Do not silently rewrite an author's argument.
 When a result passes, send its claim ID and proof path to the researchers who
 need it; a proof that uses it is submitted with `--dep CLAIM`.
 
-Stop new questions early enough to save the report, CONTEXT.md and
-CHECKPOINT.md. Tell the operator which changed files to commit at the end of
-the round. Stay within the agreed scope and budget.
+Your startup context gives the time the report phase starts. From then on ask
+no new research questions; rengine refuses new assignments to researchers.
+Collect what was registered, let the Verifier finish open reviews, then write
+the window report with the research-report skill and bring OVERVIEW.md,
+CONTEXT.md and CHECKPOINT.md up to date. If the scientific-writer subagent is
+available, brief it through the Agent tool with the window's question, each
+claim ID with its status from `rengine status PROJECT`, the paths of the proofs
+and reviews, the drafts you need and the report language. It returns the
+drafts as text. Check them against the records, every status above all, then
+save and publish them; the acceptance and the publication are yours. Tell the operator which changed files
+to commit at the end of the round. Stay within the agreed scope and budget.
 
 ## Commands
 

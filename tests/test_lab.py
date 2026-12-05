@@ -113,7 +113,7 @@ class LabTest(unittest.TestCase):
             "    time.sleep(30)\n")
         fixture.chmod(0o755)
         config = self.project / "project.toml"
-        config.write_text('report_language = "Polish"\n' + config.read_text())
+        config.write_text('report_language = "Polish"\n' + config.read_text() + '\n[team.writer]\nmodel = "opus"\n')
         window = native.prepare(self.store, "fixture", 10, 2, True, criterion="One reviewed lemma")
         self.assertEqual(window["sessions"], self.window["sessions"])
         env = {**os.environ, "PATH": f"{self.root}:{os.environ['PATH']}"}
@@ -127,8 +127,31 @@ class LabTest(unittest.TestCase):
             output, error = peer.communicate(timeout=8)
         argv = json.loads(output)
         self.assertEqual(argv[-2:], ["--", "Begin the approved research window. Stopping criterion: One reviewed lemma"])
-        self.assertIn("Write the user-facing report in Polish", argv[argv.index("--append-system-prompt") + 1])
+        context = argv[argv.index("--append-system-prompt") + 1]
+        self.assertIn("Write the user-facing report in Polish", context)
+        self.assertIn("The report phase starts at Unix time", context)
+        self.assertIn(",Agent", argv[argv.index("--tools") + 1])
+        agents = json.loads(argv[argv.index("--agents") + 1])
+        self.assertEqual(agents[native.WRITER]["model"], "opus")
+        self.assertEqual(agents[native.WRITER]["tools"], ["Read", "Glob", "Grep"])
+        self.assertIn("never present an unreviewed or Gaps", agents[native.WRITER]["prompt"])
+        allow = json.loads(argv[argv.index("--settings") + 1])["permissions"]["allow"]
+        self.assertIn(f"Agent({native.WRITER})", allow)
+        self.assertNotIn("Agent", native.settings(self.store, "researcher-1", window["id"])["permissions"]["allow"])
         self.assertFalse(researcher.active(self.store, "main"), error)
+
+    def test_the_report_phase_stops_new_research_questions(self):
+        self.assertEqual([native.report_reserve(minutes) for minutes in (5, 60, 240)], [180, 900, 1200])
+        self.cli("researcher", self.project, "assign", "researcher-1", "Before the report phase.")
+        path = self.store.runtime / native.BUDGET
+        window = json.loads(path.read_text())
+        path.write_text(json.dumps({**window, "report_at": time.time() - 1, "deadline": time.time() + 60}))
+        self.assertTrue(native.report_phase(self.store))
+        refused = subprocess.run([sys.executable, "-m", "rengine.cli", "researcher", self.project, "assign",
+                                  "researcher-1", "A new question."], capture_output=True, text=True)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("report phase", refused.stderr)
+        self.cli("researcher", self.project, "assign", "verifier", "Review the registered candidate.")
 
 
 class AssistantStatusTest(unittest.TestCase):

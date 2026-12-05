@@ -109,6 +109,35 @@ public paper identifiers can be looked up without them. Reading PDFs needs
 
 ## Reports
 
+Reports are mathematical expositions, not activity logs. The research-report
+skill sets the standard: precise definitions and statements, proofs or their
+decisive step, the status of every result exactly as the journal records it,
+failed approaches, literature, open questions, and tables or figures where they
+help. A report covers what the material supports; a short window gives a short
+report.
+
+Every window keeps its last quarter, at least 3 and at most 20 minutes, for
+reporting. From the report phase on, rengine refuses new questions to the
+researchers; the Verifier finishes open reviews and Main writes the report,
+OVERVIEW.md, CONTEXT.md and CHECKPOINT.md.
+
+`OVERVIEW.md` in the project root is the current account of the problem for a
+human reader, in the report language. The dashboard's Overview shows it under
+the problem statement. Main brings it up to date at the end of each window.
+
+An optional **Scientific Writer** drafts the report and OVERVIEW.md for Main:
+
+```toml
+[team.writer]
+model = "opus"   # or "inherit" for Main's model
+```
+
+It is a Claude Code subagent of Main with read-only tools. It returns drafts as
+text and may not invent results or change a status; Main checks the drafts,
+saves them and publishes. No other subagent is open to Main, and the
+researchers cannot call it. Its work counts against the subscription like any
+other session, but not against the SendMessage allowance.
+
 Main publishes a report with `rengine report PROJECT --publish REPORT.md`; it
 appears under **Reports**. Setting `report_language = "Polish"` (or another
 language) before the first section of `project.toml` makes Main write reports in

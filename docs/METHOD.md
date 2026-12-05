@@ -28,6 +28,14 @@ A model review is evidence, not a formal proof. Research Engine can import a
 certificate from an independent Lean verifier ([VERIFIER.md](VERIFIER.md)).
 Results meant for publication still need human review.
 
+## Reports
+
+Reports and OVERVIEW.md are written as mathematics for a human reader: the
+model and definitions, theorems with their proofs or decisive steps, the status
+of each result, what failed and why, and what remains open. The last part of
+every window is kept for writing them, and an optional Scientific Writer can
+draft them for Main. See [Operations](OPERATIONS.md#reports).
+
 ## Roles and skills
 
 The working procedures are short Agent Skills in [`rengine/skills`](../rengine/skills):

@@ -521,12 +521,12 @@ input[type="search"] { width: 220px; }
 .insight-title { font-weight: 600; font-size: 0.9375rem; }
 .label { font-size: 0.75rem; font-weight: 600; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.04em; margin-top: 12px; }
 
-.report-teaser .report-title, .report-list .report-title, .source-list .source-title { font-size: 1.0625rem; font-weight: 600; color: var(--ink); }
+.report-teaser .report-title, .report-list .report-title, .source-list .source-title, .note-list .source-title { font-size: 1.0625rem; font-weight: 600; color: var(--ink); }
 .report-teaser .reading { margin-top: 10px; }
 .report-teaser .more { display: inline-block; margin-top: 12px; }
-.report-list, .source-list, .session-list { list-style: none; margin: 0; padding: 0; }
-.report-list > li, .source-list > li, .session-list > li { padding: 16px 0; border-bottom: 1px solid var(--line); }
-.report-list > li:first-child, .source-list > li:first-child, .session-list > li:first-child { padding-top: 0; }
+.report-list, .source-list, .note-list, .session-list { list-style: none; margin: 0; padding: 0; }
+.report-list > li, .source-list > li, .note-list > li, .session-list > li { padding: 16px 0; border-bottom: 1px solid var(--line); }
+.report-list > li:first-child, .source-list > li:first-child, .note-list > li:first-child, .session-list > li:first-child { padding-top: 0; }
 
 .result-lines { list-style: none; margin: 0; padding: 0; }
 .result-line { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }

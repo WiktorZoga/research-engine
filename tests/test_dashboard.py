@@ -83,7 +83,8 @@ class DashboardTest(unittest.TestCase):
             (root / "alpha/knowledge/private.md").symlink_to(root / "beta/PROBLEM.md")
             with serving(root, root) as url:
                 self.assertEqual([item["slug"] for item in get(url + "/api/projects")["projects"]], ["alpha", "beta"])
-                self.assertEqual(get(url + "/api/p/alpha/library")["notes"], ["LITERATURE.md"])
+                self.assertEqual(get(url + "/api/p/alpha/library")["notes"],
+                                 [{"name": "LITERATURE.md", "title": "Sources", "summary": "", "shelf": "literature"}])
                 self.assertEqual(get(url + "/api/p/beta/library")["notes"], [])
                 self.assertEqual(get(url + "/api/p/alpha/note/LITERATURE.md")["body"], "# Sources\n")
                 for path in ("private.md", "../PROBLEM.md", "nested%2fprobe.md"):

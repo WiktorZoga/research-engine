@@ -1,6 +1,6 @@
 # Roadmap
 
-Nothing on this page is implemented yet. Each step should use what Claude Code
+Only step 5 is implemented. Each step should use what Claude Code
 already provides before adding orchestration of our own, and each one ends with
 `scripts/claude-permissions/check.py` and one live window on an approved budget.
 
@@ -40,7 +40,8 @@ stronger model, for example `fable`, with read-only tools (Read, Glob, Grep).
 Main calls it to choose a strategy, when it is stuck, or to weigh a possible
 breakthrough, and passes the context the consultant needs. There is no extra
 session to keep alive. A hook like the SendMessage guard can cap calls per
-window, because a stronger model uses quota quickly.
+window, because a stronger model uses quota quickly. The guard that admits only
+the Writer today is where that check belongs.
 
 A model outside Claude Code needs its own provider account and credentials. That
 conflicts with running on a subscription without paid credits, so it waits.
@@ -63,17 +64,18 @@ context, so they change little. The message allowance should grow with the team.
 With several verifiers, Main can send a revision to a verifier that did not see
 the first version.
 
-Before adding sessions, researchers can use subagents for parallel subproblems
-in their own worktree and sandbox. That costs nothing new to build.
+Before adding sessions, researchers could use subagents for parallel subproblems
+in their own worktree and sandbox. That needs only the Agent tool and the
+subagent guard opened for them.
 
-## 5. An optional Writer
+## 5. The Scientific Writer
 
-Main writes reports well today. For long campaigns, a `writer` subagent on a
-smaller model can draft `REPORT.md` from `CONTEXT.md` and `knowledge/`.
-Publishing stays with Main.
+Done: `[team.writer]` gives Main a read-only Writer subagent, described in
+[Operations](OPERATIONS.md#reports). Its use of the Agent tool is the pattern
+for the Consultant and the referee above.
 
 ## Suggested order
 
 1, then 2, then 3. They are configuration plus small changes, and together they
 give the target team except the extra sessions. Step 4 follows once the larger
-team clearly helps, and step 5 when campaigns grow long.
+team clearly helps.

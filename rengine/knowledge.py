@@ -275,12 +275,41 @@ def save(store, draft, researcher_name=None):
     return identifier
 
 
+# The Library groups knowledge notes by their mathematical role, read from the file name.
+SHELVES = (
+    ("results", ("RESULT", "THEOREM", "LEMMA")),
+    ("conjectures", ("CONJECTUR", "HYPOTHES")),
+    ("refuted", ("REFUT", "COUNTEREX", "FAIL", "ATTEMPT", "DEAD")),
+    ("open", ("OPEN", "QUESTION", "DIRECTION")),
+    ("evidence", ("EVIDENCE", "EXPERIMENT", "NUMERIC", "COMPUTATION")),
+    ("literature", ("LITERATURE", "SOURCE", "BIBLIO", "REFERENCE")),
+    ("definitions", ("FORMULATION", "DEFINITION", "NOTATION", "GLOSSARY")),
+)
+
+
+def shelf(name):
+    stem = name.removesuffix(".md").upper()
+    if stem == "README":
+        return "guide"
+    return next((key for key, words in SHELVES if any(word in stem for word in words)), "other")
+
+
+def note_card(path):
+    with path.open(encoding="utf-8", errors="replace") as stream:
+        text = stream.read(20000)
+    lines = text.strip().splitlines()
+    title = lines[0][2:].strip() if lines and lines[0].startswith("# ") else path.stem
+    body = "\n".join(lines[1:] if lines and lines[0].startswith("# ") else lines).strip()
+    summary = body.split("\n\n", 1)[0].strip() if body else ""
+    return {"name": path.name, "title": title[:300], "summary": summary[:600], "shelf": shelf(path.name)}
+
+
 def library(state, root=None):
     notes = []
     if root is not None:
         for path in sorted((root / "knowledge").glob("*.md")):
             if path.resolve() == path and path.is_file() and path.stat().st_size <= 4 * 1024 * 1024:
-                notes.append(path.name)
+                notes.append(note_card(path))
     return {"revision": len(state.events), "notes": notes,
             "literature": {"sources": list(sources(state).values())}}
 

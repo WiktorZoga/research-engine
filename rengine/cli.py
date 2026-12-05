@@ -267,6 +267,9 @@ def dispatch(args):
     if verb == "researcher":
         operation = args.research_operation
         if operation == "assign":
+            if args.name.startswith("researcher-") and native.report_phase(store):
+                raise ValueError("The report phase has begun: ask no new research questions; collect results, "
+                                 "finish reviews and write the report")
             researcher.assign(store, args.name, args.task)
         elif operation == "submit":
             print(researcher.submit(store, args.name, args.markdown, args.dep, args.application))
