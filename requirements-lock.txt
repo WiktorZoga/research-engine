@@ -1,4 +1,4 @@
-# Runtime for rengine 0.1.0, tested with Python 3.12.
+# Runtime for rengine 0.2.0, tested with Python 3.12.
 # Update as a set and re-run clean-clone validation before releasing.
 attrs==26.1.0
 jsonschema==4.26.0
