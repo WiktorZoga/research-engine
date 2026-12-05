@@ -36,19 +36,24 @@ def activity(store, state, *, agent_rows=None, herdr_session=herdr.SESSION):
         config_error = str(error)
     profiles = researcher.profiles(store)
     observed = herdr.agent_details(store, herdr.agents(herdr_session) if agent_rows is None else agent_rows) if profiles else {}
+    window = native.budget(store)
+    window_open = native.window_open(window)
     rows = []
     for profile in profiles:
         name = profile["name"]
-        live = observed.get(name)
+        # Herdr keeps a pane's title after Claude Code exits, so after the window only the session
+        # lock, held while the process runs, says a session is open.
+        live = observed.get(name) if window_open else None
         active = bool(live) or researcher.active(store, name)
         rows.append({"name": name, "model": profile["model"], "goal": profile["goal"],
                      "assignment": researcher.assignment(state, name) or profile["assignment"],
                      "checkpoint": researcher.checkpoint(store, state, name), "session_open": active,
                      "session_status": live["status"] if live else ("unknown" if active else "closed"),
                      "herdr_session": herdr_session, "herdr_pane": live["pane"] if live else None})
-    window = native.budget(store)
     active = any(row["session_open"] for row in rows)
-    status = "stopped" if window.get("stopped") else "running" if active else "idle"
+    # A stopped window says so until its planned end; after that the project is simply idle.
+    stopped = bool(window.get("stopped")) and time.time() < window["deadline"]
+    status = "stopped" if stopped else "running" if active and window_open else "idle"
     campaign = {"active": active, "state": status, "config_error": config_error}
     budget = ({"deadline": window["deadline"], "messages_used": len(window["calls"]), "messages": window["limit"],
                "expired": bool(window.get("stopped")) or window["deadline"] <= time.time()} if window else {})

@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 
-from . import native
+from . import native, researcher
 from .store import Store, digest
 
 SESSION = "research-lab"
@@ -38,7 +38,7 @@ def agents(session=SESSION):
 
 
 def agent_details(store, agent_rows):
-    expected = {native.peer_name(store, peer): peer for peer in native.PEERS}
+    expected = {native.peer_name(store, peer): peer for peer in native.peers(store, native.budget(store))}
     observed = {}
     for row in agent_rows:
         name = row.get("terminal_title_stripped")
@@ -101,6 +101,29 @@ def ensure_workspace(session, workspaces, label, directory, tabs):
     return workspace, result
 
 
+def trusted(path):
+    """Whether Claude Code has accepted its trust dialog for this folder or one above it."""
+    config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home()) / ".claude.json"
+    try:
+        projects = json.loads(config.read_text()).get("projects", {})
+    except (OSError, ValueError, AttributeError):
+        return False
+    return any(isinstance(projects.get(str(folder)), dict) and projects[str(folder)].get("hasTrustDialogAccepted")
+               for folder in (path, *path.parents))
+
+
+def budget_line(store, window):
+    """The approved window in one line: sessions with model and effort, allowances and the report phase."""
+    sessions = ", ".join(f"{native.label(peer)} {researcher.profile(store, peer)['model']}"
+                         + (f"/{window['effort'][peer]}" if peer in window.get("effort", {}) else "")
+                         for peer in window["peers"])
+    agents = "".join(f", {kind} ≤{entry['calls']} calls" for kind, entry in window.get("agents", {}).items())
+    minutes = (window["deadline"] - window["started"]) / 60
+    phase = ("report window" if "report" in window else
+             f"report phase in the last {(window['deadline'] - window['report_at']) / 60:g} min")
+    return f"Window: {minutes:g} min, {window['limit']} messages, {phase}. Sessions: {sessions}{agents}."
+
+
 def dashboard_id(root, session):
     return digest([str(root), session])
 
@@ -122,12 +145,19 @@ def launch(args):
     project = args.project.expanduser().resolve() if args.project else None
     if project and (project.parent != root or not (project / "project.toml").is_file()):
         raise ValueError("Choose a project directly under --root")
-    model_settings = (args.model, args.minutes, args.messages)
-    start_models = any(value is not None for value in model_settings) or args.resume or args.criterion is not None
-    if start_models and (not project or any(value is None for value in model_settings)):
-        raise ValueError("Use --project, --model, --minutes and --messages together")
+    report = args.report
+    start_models = any(value is not None for value in (args.model, args.minutes, args.messages, report,
+                                                         args.criterion, args.report_minutes)) or args.resume
+    if start_models and (not project or args.minutes is None or (args.messages is None and report is None)):
+        raise ValueError("Use --project and --minutes with --messages, or with --report for a report window")
+    if report is not None and (not report.strip() or args.criterion is not None or args.report_minutes is not None):
+        raise ValueError("Give a report window a nonempty --report request, without --criterion or --report-minutes")
     if args.criterion is not None and not args.criterion.strip():
         raise ValueError("Use a nonempty stopping criterion")
+    if start_models and not trusted(project):
+        # Claude Code would wait at its trust dialog while the window's time runs.
+        raise ValueError(f"Claude Code has not trusted {project} or a folder above it. Run claude there once, "
+                         "accept the trust dialog, quit, and open the window again.")
     root.mkdir(parents=True, exist_ok=True)
     session = args.session
     if not re.fullmatch(r"[a-zA-Z0-9_-]+", session):
@@ -159,17 +189,19 @@ def launch(args):
         run(panes["Assistant"], "assistant", "--root", str(root))
     target = central
     if project:
-        labels = {label: peer for peer, (label, _) in native.PEERS.items()}
-        target, peers = ensure_workspace(session, workspaces, f"{LABEL} · {project.name}",
-                                         project, tuple(labels))
+        store = Store(project)
+        team = native.peers(store)
+        target, panes = ensure_workspace(session, workspaces, f"{LABEL} · {project.name}",
+                                         project, tuple(native.label(peer) for peer in team))
         if start_models:
-            if any(row.get("agent") for row in peers.values()):
+            if any(row.get("agent") for row in panes.values()):
                 raise ValueError("Some project panes already have agents. Open them or end them before starting a new window.")
-            window = native.prepare(Store(project), args.model, args.minutes, args.messages, args.resume,
-                                    criterion=args.criterion)
-            for peer in ("researcher-1", "researcher-2", "verifier", "main"):
-                label, _ = native.PEERS[peer]
-                run(peers[label], "lab", str(project), "native-session", peer, window["id"])
+            window = native.prepare(store, args.model, args.minutes, args.messages or 0, args.resume,
+                                    criterion=args.criterion, report=report, report_minutes=args.report_minutes)
+            print(budget_line(store, window), flush=True)
+            # Main starts last, so its first message finds the others listening.
+            for peer in sorted(window["peers"], key=lambda name: name == "main"):
+                run(panes[native.label(peer)], "lab", str(project), "native-session", peer, window["id"])
     print(f"Dashboard: http://localhost:{PORT} · Herdr: {session}"
           + (f" · Remote Control: {native.ASSISTANT}" if session == SESSION else ""), flush=True)
     if not args.no_attach:

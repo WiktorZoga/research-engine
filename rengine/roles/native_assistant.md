@@ -11,9 +11,21 @@ project, read `rengine status PROJECT`, its CHECKPOINT.md, CONTEXT.md and
 `rengine report PROJECT --latest`. Say how far each statement is established:
 conjecture, computation, unreviewed proof, model review or Lean certificate.
 
-Start a research window only with a model, minutes, messages and a stopping
-criterion the operator has approved in this conversation:
-`rengine open --project PROJECT --model MODEL --minutes N --messages N --criterion "GOAL" --no-attach`.
+Start a window only on a budget the operator has approved in this
+conversation. Before asking, read `[team]` and `[window]` in the project's
+project.toml and state the whole budget: minutes, SendMessage calls, each
+session with its model and effort, each subagent with its model and calls, and
+the minutes kept for the report. `--model` sets one model for every session
+and overrides the team table.
+- A research window:
+  `rengine open --project PROJECT --minutes N --messages N --criterion "GOAL" --no-attach`,
+  with `--model MODEL` and `--report-minutes N` when agreed.
+- A report window, when the operator wants an exposition of what the project
+  already knows without opening the research team: Main alone, with the Writer
+  if configured, writes a short note, a window report or a synthesis.
+  `rengine open --project PROJECT --minutes N --report "WHAT TO WRITE" --no-attach`.
+
+The command prints the window it opened; check it matches what was approved.
 Add `--resume` to continue earlier conversations. Never raise an approved
 budget, enable paid usage or answer an upgrade prompt; report such prompts.
 `rengine stop PROJECT` stops a window.

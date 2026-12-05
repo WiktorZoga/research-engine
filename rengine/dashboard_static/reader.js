@@ -137,15 +137,17 @@ export function linkify(node, lab, sources = new Set()) {
   return node;
 }
 
-// An author may save a report again for the same session, or publish it again under the
-// same title. Both are versions of one report; show the last one.
+// Versions of one report: saved again in the same session, published with --revises, or
+// published twice with the same text. Two reports that only share a title stay apart.
 function family(reports) {
   const parent = new Map(reports.map((row) => [row.id, row.id]));
   const find = (id) => (parent.get(id) === id ? id : find(parent.get(id)));
+  const join = (a, b) => { if (parent.has(a) && parent.has(b)) parent.set(find(a), find(b)); };
   const first = new Map();
   for (const row of reports) {
-    for (const key of [`w|${row.author?.researcher || ''}|${row.window?.from ?? row.id}`, `t|${row.author?.researcher || ''}|${row.title}`]) {
-      if (first.has(key)) parent.set(find(row.id), find(first.get(key)));
+    if (row.revises) join(row.id, row.revises);
+    for (const key of [`w|${row.author?.researcher || ''}|${row.window?.from ?? row.id}`, `b|${row.body}`]) {
+      if (first.has(key)) join(row.id, first.get(key));
       else first.set(key, row.id);
     }
   }

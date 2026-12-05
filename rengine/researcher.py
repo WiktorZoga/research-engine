@@ -48,6 +48,16 @@ def profile(store, name):
     return json.loads((directory(store, name) / "profile.json").read_bytes())
 
 
+def set_model(store, name, model):
+    """A window may choose another model for a session; earlier submissions keep the model they recorded."""
+    if not ID.fullmatch(model):
+        raise ValueError("Expected an explicit model ID or alias")
+    row = profile(store, name)
+    if row["provider"] != "claude":
+        raise ValueError(f"{name} has a profile for another client")
+    atomic(directory(store, name) / "profile.json", encode({**row, "model": model}))
+
+
 def profiles(store):
     return [profile(store, path.parent.name) for path in sorted((store.runtime / "researchers").glob("*/profile.json"))]
 

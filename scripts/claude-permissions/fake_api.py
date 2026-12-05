@@ -49,6 +49,11 @@ def message(blocks, stop):
     return events
 
 
+MARKERS = {"writer": "You write the project's mathematical exposition",
+           "consultant": "Main consults you on a strategic question",
+           "referee": "A verifier sends you the path of one exported candidate"}
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
@@ -79,10 +84,10 @@ class Handler(BaseHTTPRequestHandler):
                     with (HERE / "results.jsonl").open("a") as log:
                         log.write(json.dumps({"id": block["tool_use_id"], "error": bool(block.get("is_error")),
                                               "text": text[:2000]}) + "\n")
-        # Items marked "for": "writer" go to the Scientific Writer subagent, the rest to the session,
-        # each in its own order, because the subagent runs alongside its parent.
+        # Items marked "for": NAME go to that subagent, the rest to the session, each in its own
+        # order, because a subagent runs alongside its parent. Its role text identifies it.
         system = json.dumps(body.get("system", ""))
-        agent = "writer" if "Scientific Writer" in system or "mathematical exposition for a human" in system else "session"
+        agent = next((name for name, marker in MARKERS.items() if marker in system), "session")
         script = [item for item in json.loads((HERE / "script.json").read_text()) if item.get("for", "session") == agent]
         state = HERE / f"position-{agent}"
         position = int(state.read_text()) if state.exists() else 0

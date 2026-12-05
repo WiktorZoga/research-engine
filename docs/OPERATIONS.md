@@ -62,14 +62,70 @@ example `report_language = "Polish"`.
 | Goal | Command |
 | --- | --- |
 | Open the sessions and dashboard without models | `rengine open --project PROJECT` |
-| Start | `rengine open --project PROJECT --model MODEL --minutes N --messages N [--criterion TEXT]` |
+| Start a research window | `rengine open --project PROJECT --minutes N --messages N [--model MODEL] [--criterion TEXT] [--report-minutes N]` |
+| Write from the record, without the team | `rengine open --project PROJECT --minutes N --report "WHAT TO WRITE" [--model MODEL]` |
 | Resume earlier conversations | the same with `--resume` |
 | State | `rengine status PROJECT` |
 | Stop | `rengine stop PROJECT` |
 | Latest report | `rengine report PROJECT --latest` |
 
 `--messages` is a shared SendMessage limit for the whole team; notification
-requests and failed sends count too. Closing the Herdr client leaves the
+requests and failed sends count too. `rengine open` prints the window it
+opened: each session with its model and effort, the subagent allowances and the
+report phase.
+
+A window starts only in a folder Claude Code already trusts, because the clock
+would run while a session waits at the trust dialog. Trust covers subfolders:
+run `claude` once in the lab root, accept the dialog and quit.
+
+### The team
+
+The team is set in `project.toml`. Without a `[team]` table it is Main, two
+researchers and one Verifier, all on the `--model` of the window.
+
+```toml
+[team]
+researchers = 2        # 1 to 6
+verifiers = 1          # 1 to 3; the second is "Verifier 2"
+
+[team.main]
+model = "opus"
+effort = "high"        # low, medium, high, xhigh or max
+
+[team.researcher]
+model = "sonnet"
+
+[team.verifier]
+model = "opus"
+
+[team.consultant]      # optional, a subagent of Main
+model = "fable"
+calls = 2              # per window
+
+[team.referee]         # optional, a subagent of each verifier
+model = "opus"
+calls = 6
+
+[team.writer]          # optional, a subagent of Main; see Reports
+model = "opus"
+calls = 2
+
+[window]
+report_minutes = 3     # default: a quarter of the window, at most 20
+```
+
+`--model` sets one model for every session of a window and overrides the
+roles' models; subagents keep theirs (`inherit` means the caller's model). The
+**Consultant** is a stronger model that Main consults on strategy, when the team
+is stuck, or before accepting a possible breakthrough. The **referee** reviews
+each exported candidate from a fresh context; the verifier weighs its findings,
+recomputes finite claims and records the verdict. With several verifiers, Main
+sends a revision to one that has not seen the earlier version.
+
+Subagents start in their caller's process, under its permission settings and
+deadline, with read-only tools. A hook admits only the subagents configured for
+the caller's role and refuses a call once its allowance for the window is used.
+Subagent work counts against the subscription like any session. Closing the Herdr client leaves the
 sessions running. `rengine stop` closes the message window and stops the
 project's research processes; the conversations remain available to resume.
 
@@ -116,30 +172,33 @@ failed approaches, literature, open questions, and tables or figures where they
 help. A report covers what the material supports; a short window gives a short
 report.
 
-Every window keeps its last quarter, at least 3 and at most 20 minutes, for
-reporting. From the report phase on, rengine refuses new questions to the
-researchers; the Verifier finishes open reviews and Main writes the report,
-OVERVIEW.md, CONTEXT.md and CHECKPOINT.md.
+Every window keeps its last quarter, at most 20 minutes, for reporting, unless
+`--report-minutes` or `[window] report_minutes` says otherwise. From the report
+phase on, rengine refuses new questions to the researchers; the verifiers finish
+open reviews and Main writes the report, OVERVIEW.md, CONTEXT.md and
+CHECKPOINT.md.
+
+A **report window** (`--report "…"`) opens Main alone, already in the report
+phase, to write from the existing record: a short note on one result, a window
+report, or a synthesis across many windows. The Assistant can start one when
+the operator asks for an exposition without new research.
+
+`report_exemplar = "reports/EXAMPLE.md"` in `project.toml` names a report of
+this project that sets its standard of exposition. Main and the Writer read it
+before writing.
 
 `OVERVIEW.md` in the project root is the current account of the problem for a
 human reader, in the report language. The dashboard's Overview shows it under
 the problem statement. Main brings it up to date at the end of each window.
 
-An optional **Scientific Writer** drafts the report and OVERVIEW.md for Main:
-
-```toml
-[team.writer]
-model = "opus"   # or "inherit" for Main's model
-```
-
-It is a Claude Code subagent of Main with read-only tools. It returns drafts as
-text and may not invent results or change a status; Main checks the drafts,
-saves them and publishes. No other subagent is open to Main, and the
-researchers cannot call it. Its work counts against the subscription like any
-other session, but not against the SendMessage allowance.
+The optional **Scientific Writer** (`[team.writer]`) drafts reports and
+OVERVIEW.md for Main. It returns drafts as text and may not invent results or
+change a status; Main checks the drafts, saves them and publishes.
 
 Main publishes a report with `rengine report PROJECT --publish REPORT.md`; it
-appears under **Reports**. Setting `report_language = "Polish"` (or another
+appears under **Reports**. Versions saved in one window show as one report. A
+corrected report published later joins its original only with
+`--revises REPORT_ID`; reports that merely share a title stay separate. Setting `report_language = "Polish"` (or another
 language) before the first section of `project.toml` makes Main write reports in
 that language.
 

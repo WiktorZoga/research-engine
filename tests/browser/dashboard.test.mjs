@@ -58,8 +58,8 @@ test('lab opens a project and preserves all four views on mobile', async (t) => 
 test('report math links to the proof and its exact-version review', async (t) => {
   const page = await open(t, 'p/parity/reports');
   await page.locator('.report-title').first().waitFor();
-  assert.equal(await page.locator('.report-title').count(), 1);
-  await page.locator('.report-title').click();
+  assert.equal(await page.locator('.report-title').count(), 2);
+  await page.locator('.report-title').nth(1).click();
   await page.locator('main .katex').first().waitFor();
   await page.getByText('Saved versions (2)').waitFor();
   await page.getByText('for every integer').waitFor();

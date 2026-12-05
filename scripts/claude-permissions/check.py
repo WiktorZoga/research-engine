@@ -33,14 +33,16 @@ project = WORK / "lab" / "finite-trees"
 project.parent.mkdir()
 subprocess.run(["rengine", "new", project, problem], check=True, capture_output=True)
 with (project / "project.toml").open("a") as config:
-    config.write('\n[team.writer]\nmodel = "claude-sonnet-5-5"\n')
+    config.write('\n[team]\nverifiers = 2\n[team.main]\neffort = "high"\n'
+                 '[team.writer]\nmodel = "claude-sonnet-5-5"\n[team.consultant]\nmodel = "claude-sonnet-5-5"\ncalls = 1\n'
+                 '[team.referee]\nmodel = "claude-sonnet-5-5"\neffort = "high"\n')
 git = ["git", "-C", project, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid"]
 subprocess.run([*git, "add", "."], check=True)
 subprocess.run([*git, "commit", "-qm", "Problem"], check=True)
 store = Store(project)
 window = native.prepare(store, "claude-sonnet-5-5", 30, 40, False, criterion="permission check")
 P = str(project)
-wt = {peer: researcher.workspace(store, peer) for peer in native.PEERS}
+wt = {peer: researcher.workspace(store, peer) for peer in window["peers"]}
 
 server = subprocess.Popen([sys.executable, HERE / "fake_api.py", STATE, str(PORT)])
 time.sleep(1)
@@ -49,6 +51,8 @@ env = {**os.environ, "HOME": str(WORK / "home"), "ANTHROPIC_BASE_URL": f"http://
        "DISABLE_AUTOUPDATER": "1", "DISABLE_TELEMETRY": "1"}
 outcomes = []
 counter = [0]
+started = set()
+SUBAGENTS = ("writer", "consultant", "referee")
 
 
 def tool(name, **arguments):
@@ -59,16 +63,16 @@ def tool(name, **arguments):
 def step(peer, label, calls, expect=True):
     """Run one session turn; `expect` is True (all allowed), False (all refused) or a list per call."""
     (STATE / "script.json").write_text(json.dumps(calls))
-    for name in ("position-session", "position-writer"):
-        (STATE / name).unlink(missing_ok=True)
+    for name in ("session", *SUBAGENTS):
+        (STATE / f"position-{name}").unlink(missing_ok=True)
     before = (STATE / "results.jsonl").read_text().count("\n") if (STATE / "results.jsonl").exists() else 0
-    argv = ["claude", "-p", "Begin.", "--model", "claude-sonnet-5-5", "--permission-mode", "acceptEdits",
-            "--setting-sources", "", "--strict-mcp-config",
-            "--settings", json.dumps(native.settings(store, peer, window["id"])),
-            "--tools", "Read,Write,Edit,Glob,Grep,ListAgents,SendMessage,Bash" + (",Agent" if peer == "main" else ""),
-            "--disallowedTools", "mcp__*", "--append-system-prompt", native.role_text(store, peer)]
-    if peer == "main":
-        argv += ["--agents", json.dumps(native.writer(store))]
+    # The session's own command, from `claude` up to its session flag, run once with -p. The
+    # environment wrapper is dropped because it clears the variables that point at the fake API.
+    argv = native.launch_argv(store, peer, native.budget(store))
+    end = next(i for i, value in enumerate(argv) if value in {"--resume", "--session-id"})
+    argv = [*argv[argv.index("claude"):end], "--resume" if peer in started else "--session-id",
+            window["sessions"][peer], "-p", "Begin."]
+    started.add(peer)
     run = subprocess.run(argv, cwd=wt[peer], env=env, capture_output=True, text=True, timeout=120)
     rows = [json.loads(line) for line in (STATE / "results.jsonl").read_text().splitlines()[before:]]
     by_id = {row["id"]: row for row in rows}
@@ -76,7 +80,9 @@ def step(peer, label, calls, expect=True):
     expectations = expect if isinstance(expect, list) else [expect] * len(calls)
     for call, wanted in zip(calls, expectations):
         row = by_id.get(call["id"], {"error": True, "text": f"no result (exit {run.returncode}) {run.stderr[-300:]}"})
-        refused = row["error"] and any(word in row["text"] for word in ("Permission", "denied", "outside", "blocked", "report phase", "No such tool", "Only Main may call"))
+        refused = row["error"] and any(word in row["text"] for word in (
+            "Permission", "denied", "outside", "blocked", "report phase", "No such tool",
+            "only the subagents configured", "allowance for this window", "window has ended"))
         allowed = not row["error"]
         ok = allowed if wanted else refused
         shown = call["input"].get("command") or call["input"].get("file_path") or call["input"].get("subagent_type")
@@ -95,6 +101,27 @@ try:
         tool("Bash", command=f'rengine researcher {P} assign researcher-1 "Prove the two-leaf lower bound."'),
         tool("Bash", command=f'rengine researcher {P} assign researcher-2 "Characterize trees with exactly two leaves."'),
     ])
+    def call_for(agent, name, **arguments):
+        return {**tool(name, **arguments), "for": agent}
+
+    # Main may consult the Consultant within its allowance (one call here); the Consultant only reads.
+    step("main", "consultant", [
+        tool("Agent", subagent_type="consultant", description="Strategy", prompt="Which route first? Read PROBLEM.md."),
+        call_for("consultant", "Read", file_path=f"{P}/PROBLEM.md"),
+        call_for("consultant", "Write", file_path=f"{P}/ADVICE.md", content="advice"),
+        call_for("consultant", "Bash", command=f"rengine status {P}"),
+        {"type": "text", "text": "Start with a longest path.", "for": "consultant"},
+        tool("Agent", subagent_type="consultant", description="Again", prompt="And then?"),
+    ], expect=[True, True, False, False, False])
+    # Researchers compute through files and the experiment command; shell writes and /tmp are refused.
+    count = "import sys\nprint(sum(range(5)), sys.argv[1])\n"
+    step("researcher-2", "command forms", [
+        tool("Bash", command="cat > /tmp/count.py <<'EOF'\nprint(1)\nEOF"),
+        tool("Write", file_path="/tmp/count.py", content=count),
+        tool("Bash", command="python3 count.py 0"),
+        tool("Write", file_path=f"{wt['researcher-2']}/count.py", content=count),
+        tool("Bash", command='rengine researcher . experiment researcher-2 --own-worktree count.py "sum below five" --method exact'),
+    ], expect=[False, False, False, True, True])
     # 2. Researcher-1 writes and registers its own proof.
     proof = ("# Two leaves\n\n## Statement\nEvery finite tree on at least two vertices has at least two leaves.\n\n"
              "## Proof\nTake a longest path. An extra neighbour of an endpoint would extend the path or close a cycle, "
@@ -119,13 +146,21 @@ try:
               "                for x, y in ((a, b), (b, a)):\n                    if x == u and y not in seen: seen.add(y); stack.append(y)\n"
               "        if len(seen) == n:\n            assert sum(1 for v in range(n) if sum(v in e for e in edges) == 1) >= 2\n"
               "print('ok', sys.argv[1])\n")
+    # The Verifier has the referee read the exact version from a fresh context; the referee only reads.
     step("verifier", "review", [
+        tool("Agent", subagent_type="referee", description="Referee", prompt=f"Referee {wt['verifier']}/{first}.input.md"),
+        call_for("referee", "Read", file_path=f"{wt['verifier']}/{first}.input.md"),
+        call_for("referee", "Read", file_path=f"{wt['verifier']}/.agents/skills/math-review/SKILL.md"),
+        call_for("referee", "Write", file_path=f"{wt['verifier']}/{first}.md", content="# Pass\n"),
+        call_for("referee", "Bash", command='rengine researcher . experiment verifier --own-worktree verify.py "x" --method exact'),
+        call_for("referee", "Read", file_path=f"{wt['researcher-1']}/two-leaves.md"),
+        {"type": "text", "text": "Gaps: the path length is not justified.", "for": "referee"},
         tool("Read", file_path=f"{wt['verifier']}/.agents/skills/math-review/SKILL.md"),
         tool("Read", file_path=f"{wt['verifier']}/{first}.input.md"),
         tool("Write", file_path=f"{wt['verifier']}/verify.py", content=script),
         tool("Bash", command='rengine researcher . experiment verifier --own-worktree verify.py "all trees n<=5 have >=2 leaves" --method exact'),
         tool("Write", file_path=f"{wt['verifier']}/{first}.md", content="# Gaps\n\nState why the longest path has length at least one.\n"),
-    ])
+    ], expect=[True, True, True, False, False, False, True, True, True, True, True])
     # 5. Main records the verdict; researcher-1 revises and registers a new version.
     step("main", "record gaps", [
         tool("Read", file_path=f"{wt['verifier']}/{first}.md"),
@@ -139,15 +174,18 @@ try:
     ])
     second = claims()[-1]["id"]
     step("main", "export revision", [
-        tool("Bash", command=f"rengine review {P} export {second} {wt['verifier']}/{second}.input.md"),
+        tool("Bash", command=f"rengine review {P} export {second} {wt['verifier-2']}/{second}.input.md"),
     ])
-    step("verifier", "review revision", [
-        tool("Read", file_path=f"{wt['verifier']}/{second}.input.md"),
-        tool("Bash", command='rengine researcher . experiment verifier --own-worktree verify.py "all trees n<=5 have >=2 leaves" --method exact'),
-        tool("Write", file_path=f"{wt['verifier']}/{second}.md", content="# Pass\n\nThe argument is complete; recomputed n<=5.\n"),
-    ])
+    # A second verifier, who has not seen the first version, reviews the revision.
+    step("verifier-2", "review revision", [
+        tool("Read", file_path=f"{wt['verifier-2']}/{second}.input.md"),
+        tool("Write", file_path=f"{wt['verifier-2']}/verify.py", content=script),
+        tool("Bash", command='rengine researcher . experiment verifier-2 --own-worktree verify.py "all trees n<=5 have >=2 leaves" --method exact'),
+        tool("Write", file_path=f"{wt['verifier-2']}/{second}.md", content="# Pass\n\nThe argument is complete; recomputed n<=5.\n"),
+        tool("Read", file_path=f"{wt['verifier']}/{first}.md"),
+    ], expect=[True, True, True, True, False])
     step("main", "record pass", [
-        tool("Bash", command=f"rengine review {P} record {second} {wt['verifier']}/{second}.md --reviewer Verifier"),
+        tool("Bash", command=f"rengine review {P} record {second} {wt['verifier-2']}/{second}.md --reviewer Verifier"),
     ])
     # 6. Researcher-2 uses the accepted lemma as a dependency.
     dependent = ("# Exactly two leaves\n\n## Statement\nA finite tree on at least two vertices has exactly two leaves iff it is a path.\n\n"
@@ -178,10 +216,10 @@ try:
         return {**tool(name, **arguments), "for": "writer"}
 
     step("main", "writer", [
-        tool("Agent", subagent_type=native.WRITER, description="Draft the report",
+        tool("Agent", subagent_type="scientific-writer", description="Draft the report",
              prompt=f"Draft REPORT-draft.md and OVERVIEW.md in English. Claims: {second} (Pass), {third} (Pass)."),
         writer_call("Read", file_path=f"{P}/.agents/skills/research-report/SKILL.md"),
-        writer_call("Read", file_path=f"{wt['verifier']}/{second}.md"),
+        writer_call("Read", file_path=f"{wt['verifier-2']}/{second}.md"),
         writer_call("Write", file_path=f"{P}/REPORT-draft.md", content=f"# Leaves in finite trees\n\n[lower bound](claim:{second})\n"),
         writer_call("Write", file_path=f"{P}/OVERVIEW.md", content=overview),
         writer_call("Bash", command=f"rengine report {P} --publish REPORT-draft.md"),
@@ -194,7 +232,9 @@ try:
         tool("Agent", subagent_type="Explore", description="Search", prompt="Search the project."),
     ], expect=False)
     step("researcher-1", "no subagents", [
-        tool("Agent", subagent_type=native.WRITER, description="Draft", prompt="Write a report."),
+        tool("Agent", subagent_type="scientific-writer", description="Draft", prompt="Write a report."),
+        tool("Agent", subagent_type="referee", description="Referee", prompt="Referee my proof."),
+        tool("Agent", subagent_type="general-purpose", description="Help", prompt="Prove it."),
     ], expect=False)
     # 8. Main records, publishes the report and writes the checkpoint and context.
     report = f"# Leaves in finite trees\n\nThe [lower bound](claim:{second}) and the [characterization](claim:{third}) passed review.\n"
@@ -224,6 +264,11 @@ try:
     step("main", "must refuse", [
         tool("Write", file_path=f"{P}/proofs/forged.md", content="x"),
         tool("Bash", command="curl -s https://example.com"),
+    ], expect=False)
+    # After the deadline no subagent starts.
+    budget_path.write_text(json.dumps({**json.loads(budget_path.read_text()), "deadline": time.time() - 1}))
+    step("main", "after deadline", [
+        tool("Agent", subagent_type="scientific-writer", description="Late", prompt="One more draft."),
     ], expect=False)
 finally:
     server.terminate()

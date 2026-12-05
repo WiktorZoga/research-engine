@@ -18,6 +18,12 @@ def show(value):
     print(json.dumps(value, ensure_ascii=False, indent=2))
 
 
+def session_peer(value):
+    if not native.PEER.fullmatch(value):
+        raise argparse.ArgumentTypeError("Expected main, researcher-N or verifier[-N]")
+    return value
+
+
 def session_project(cwd):
     """`.` from a session worktree names the project that owns it.
 
@@ -91,6 +97,10 @@ def main(argv=None):
     cockpit.add_argument("--minutes", type=int)
     cockpit.add_argument("--messages", type=int)
     cockpit.add_argument("--criterion", help="Send this stopping criterion to Main as its first prompt")
+    cockpit.add_argument("--report", metavar="REQUEST",
+                         help="Open Main alone to write this report from the project's records")
+    cockpit.add_argument("--report-minutes", type=float,
+                         help="Minutes at the end of a research window kept for reviews and the report")
     cockpit.add_argument("--resume", action="store_true")
     cockpit.add_argument("--no-attach", action="store_true")
     review_ops = action("review").add_subparsers(dest="review_operation", required=True)
@@ -110,6 +120,8 @@ def main(argv=None):
     report_options = reporting.add_mutually_exclusive_group(required=True)
     report_options.add_argument("--latest", action="store_true")
     report_options.add_argument("--publish", type=Path, metavar="REPORT.md")
+    reporting.add_argument("--revises", metavar="REPORT_ID",
+                           help="Publish the report as a new version of this published report")
     seed = action("seed", "statement")
     seed.add_argument("--proof-file", type=Path)
     seed.add_argument("--dependency", action="append", default=[])
@@ -126,7 +138,7 @@ def main(argv=None):
     lab_actions.add_parser("status")
     for mode in ("native-session", "native-guard"):
         peer = lab_actions.add_parser(mode)
-        peer.add_argument("peer", choices=native.PEERS)
+        peer.add_argument("peer", type=session_peer)
         peer.add_argument("window")
 
     research = action("researcher").add_subparsers(dest="research_operation", required=True)
@@ -239,7 +251,10 @@ def dispatch(args):
         return
     if verb == "report":
         if args.publish:
-            print(synthesis.publish_markdown(store, args.publish, native.budget(store).get("started")))
+            # A report published during a window, or just after it, belongs to that window.
+            window = native.budget(store)
+            started = window["started"] if native.window_open(window, grace=300) else None
+            print(synthesis.publish_markdown(store, args.publish, started, args.revises))
         else:
             reports = knowledge.notebook(store.snapshot())["reports"]
             if not reports:

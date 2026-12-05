@@ -2,14 +2,14 @@
 
 ## Research sessions
 
-Main, the researchers and the Verifier are interactive Claude Code sessions.
+Main, the researchers and the verifiers are interactive Claude Code sessions.
 When `rengine open` receives a model and a budget, the launcher:
 - removes environment variables that override the login, and requires a
   subscription login;
 - ignores user settings, claude.ai connectors and MCP servers;
 - enables only `Read`, `Write`, `Edit`, `Glob`, `Grep`, `ListAgents`,
   `SendMessage` and `Bash`, without the built-in WebSearch and WebFetch, and
-  for Main the `Agent` tool when the Scientific Writer is configured;
+  the `Agent` tool for a role with a configured subagent;
 - uses Claude Code tool settings to block reads and writes outside the
   session's working directories;
 - allows in `Bash` only the `rengine` commands intended for the role and
@@ -26,9 +26,12 @@ rejects previews longer than 240 characters, along with previews that match
 patterns for credentials, addresses and absolute paths.
 
 A second hook checks every `Agent` call. Claude Code starts its built-in
-subagents without asking, so the hook admits only Main's `scientific-writer`,
-which has `Read`, `Glob` and `Grep` and runs under Main's permission settings.
-It cannot write files, run commands or publish.
+subagents without asking, so the hook admits only the subagents configured for
+the caller's role (Main's `scientific-writer` and `consultant`, a verifier's
+`referee`), within the window's deadline and each subagent's call allowance.
+These subagents have `Read`, `Glob` and `Grep` and run in the caller's process
+under its permission settings, so they read only what the caller may read and
+end with it. They cannot write files, run commands, message peers or publish.
 
 ## Literature
 

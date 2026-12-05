@@ -133,16 +133,17 @@ class LabTest(unittest.TestCase):
         self.assertIn("never through the shell or in /tmp", context)
         self.assertIn(",Agent", argv[argv.index("--tools") + 1])
         agents = json.loads(argv[argv.index("--agents") + 1])
-        self.assertEqual(agents[native.WRITER]["model"], "opus")
-        self.assertEqual(agents[native.WRITER]["tools"], ["Read", "Glob", "Grep"])
-        self.assertIn("never present an unreviewed or Gaps", agents[native.WRITER]["prompt"])
+        self.assertEqual(agents["scientific-writer"]["model"], "opus")
+        self.assertEqual(agents["scientific-writer"]["tools"], ["Read", "Glob", "Grep"])
+        self.assertIn("never present an unreviewed or Gaps", agents["scientific-writer"]["prompt"])
         allow = json.loads(argv[argv.index("--settings") + 1])["permissions"]["allow"]
-        self.assertIn(f"Agent({native.WRITER})", allow)
+        self.assertIn("Agent(scientific-writer)", allow)
         self.assertNotIn("Agent", native.settings(self.store, "researcher-1", window["id"])["permissions"]["allow"])
         self.assertFalse(researcher.active(self.store, "main"), error)
 
     def test_the_report_phase_stops_new_research_questions(self):
-        self.assertEqual([native.report_reserve(minutes) for minutes in (5, 60, 240)], [180, 900, 1200])
+        self.assertEqual([native.report_reserve(minutes) for minutes in (5, 60, 240)], [75, 900, 1200])
+        self.assertEqual([native.report_reserve(10, 1), native.report_reserve(5, 0), native.report_reserve(5, 9)], [60, 0, 300])
         self.cli("researcher", self.project, "assign", "researcher-1", "Before the report phase.")
         path = self.store.runtime / native.BUDGET
         window = json.loads(path.read_text())
@@ -153,6 +154,108 @@ class LabTest(unittest.TestCase):
         self.assertNotEqual(refused.returncode, 0)
         self.assertIn("report phase", refused.stderr)
         self.cli("researcher", self.project, "assign", "verifier", "Review the registered candidate.")
+
+
+    def configure(self, text):
+        config = self.project / "project.toml"
+        config.write_text(config.read_text() + "\n" + text)
+
+    def test_the_team_table_sets_sessions_models_efforts_and_subagent_allowances(self):
+        self.configure('[team]\nresearchers = 3\nverifiers = 2\n[window]\nreport_minutes = 1.5\n'
+                       '[team.main]\nmodel = "opus"\neffort = "high"\n[team.researcher]\nmodel = "sonnet"\n'
+                       '[team.verifier]\nmodel = "opus"\neffort = "xhigh"\n'
+                       '[team.consultant]\nmodel = "fable"\ncalls = 1\n[team.referee]\nmodel = "opus"\n')
+        window = native.prepare(self.store, None, 10, 4, False)
+        self.assertEqual(window["peers"], ["main", "researcher-1", "researcher-2", "researcher-3", "verifier", "verifier-2"])
+        self.assertEqual(window["deadline"] - window["report_at"], 90)
+        self.assertEqual(window["effort"], {"main": "high", "verifier": "xhigh", "verifier-2": "xhigh"})
+        self.assertEqual(researcher.profile(self.store, "researcher-3")["model"], "sonnet")
+        self.assertEqual(researcher.profile(self.store, "verifier-2")["model"], "opus")
+        self.assertEqual(native.label("verifier-2"), "Verifier 2")
+        self.assertEqual(window["agents"], {"consultant": {"caller": "main", "calls": 1},
+                                            "referee": {"caller": "verifier", "calls": 6}})
+        self.assertIn("Agent(referee)", native.settings(self.store, "verifier-2", window["id"])["permissions"]["allow"])
+        self.assertIn("rengine researcher . submit researcher-3 --markdown *",
+                      " ".join(native.settings(self.store, "researcher-3", window["id"])["permissions"]["allow"]))
+        self.assertIn("experiment verifier-2 --own-worktree", native.role_text(self.store, "verifier-2"))
+
+        def call(peer, kind):
+            native.guard(self.store, window["id"], peer, {"tool_name": "Agent", "session_id": window["sessions"][peer],
+                                                         "tool_input": {"subagent_type": kind, "prompt": "Read PROBLEM.md"}})
+        call("main", "consultant")
+        with self.assertRaisesRegex(ValueError, "allowance for this window is used up"):
+            call("main", "consultant")
+        for peer, kind in (("researcher-1", "consultant"), ("main", "referee"), ("main", "general-purpose"),
+                           ("verifier", "Explore")):
+            with self.assertRaisesRegex(ValueError, "only the subagents configured"):
+                call(peer, kind)
+        call("verifier-2", "referee")
+        native.guard(self.store, window["id"], "main", {
+            "tool_name": "SendMessage", "session_id": window["sessions"]["main"],
+            "tool_input": {"to": native.peer_name(self.store, "verifier-2"), "message": "Review it."}})
+        path = self.store.runtime / native.BUDGET
+        path.write_text(json.dumps({**json.loads(path.read_text()), "deadline": time.time() - 1}))
+        with self.assertRaisesRegex(ValueError, "window has ended"):
+            call("verifier", "referee")
+
+    def test_a_window_needs_a_model_for_every_role(self):
+        self.configure('[team.main]\nmodel = "opus"\n')
+        with self.assertRaisesRegex(ValueError, r"\[team.researcher\] model"):
+            native.prepare(self.store, None, 10, 4, False)
+        self.configure('[team.wrtier]\nmodel = "opus"\n')
+        with self.assertRaisesRegex(ValueError, r"\[team\] takes"):
+            native.prepare(self.store, "sonnet", 10, 4, False)
+
+    def test_a_report_window_opens_main_alone_in_the_report_phase(self):
+        self.configure('report_exemplar = "CONTEXT.md"\n[team.writer]\nmodel = "opus"\ncalls = 1\n')
+        window = native.prepare(self.store, "fixture", 5, 0, False, report="A synthesis of the record.")
+        self.assertEqual(window["peers"], ["main"])
+        self.assertEqual(window["agents"], {"scientific-writer": {"caller": "main", "calls": 1}})
+        self.assertTrue(native.report_phase(self.store))
+        self.cli("researcher", self.project, "assign", "researcher-1", "A question.", success=False)
+        prompt = native.subagents(self.store, "main")["scientific-writer"]["prompt"]
+        self.assertIn("report exemplar is CONTEXT.md", prompt)
+        self.assertIn("synthesis", prompt)
+
+    def test_the_lab_shows_no_running_window_after_its_deadline(self):
+        rows = [{"agent": "claude", "terminal_title_stripped": native.peer_name(self.store, "main"),
+                 "agent_status": "idle", "pane_id": "w1:p2"}]
+        summary = lambda: dashboard_model.summary(self.store, self.store.snapshot(), agent_rows=rows)
+        self.assertEqual(summary()["campaign"]["state"], "running")
+        path = self.store.runtime / native.BUDGET
+        path.write_text(json.dumps({**json.loads(path.read_text()), "deadline": time.time() - 1}))
+        self.assertEqual(summary()["campaign"]["state"], "idle")
+        self.assertEqual(summary()["sessions_working"], [])
+        path.write_text(json.dumps({**json.loads(path.read_text()), "stopped": True}))
+        self.assertEqual(summary()["campaign"]["state"], "idle")
+        path.write_text(json.dumps({**json.loads(path.read_text()), "deadline": time.time() + 60}))
+        self.assertEqual(summary()["campaign"]["state"], "stopped")
+
+    def test_windows_start_only_in_folders_claude_code_trusts(self):
+        from rengine import herdr
+        config = self.root / "claude-config"
+        config.mkdir()
+        with patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(config)}):
+            self.assertFalse(herdr.trusted(self.project))
+            (config / ".claude.json").write_text(json.dumps({"projects": {str(self.root): {"hasTrustDialogAccepted": True}}}))
+            self.assertTrue(herdr.trusted(self.project))
+
+    def test_a_report_published_after_the_window_starts_its_own_report_unless_it_revises_one(self):
+        report = self.root / "report.md"
+        report.write_text("# Research report\n\nNothing was proved.")
+        first = self.cli("report", self.project, "--publish", report)
+        path = self.store.runtime / native.BUDGET
+        path.write_text(json.dumps({**json.loads(path.read_text()), "stopped": True}))
+        report.write_text("# Research report\n\nNothing was proved, and nothing was refuted.")
+        later = self.cli("report", self.project, "--publish", report)
+        report.write_text("# Research report\n\nNothing was proved; one approach was refuted.")
+        revision = self.cli("report", self.project, "--publish", report, "--revises", first)
+        self.cli("report", self.project, "--publish", report, "--revises", "f" * 64, success=False)
+        from rengine import knowledge
+        rows = {row["id"]: row for row in knowledge.notebook(self.store.snapshot())["reports"]}
+        self.assertEqual(rows[first]["window"]["from"], self.window["started"])
+        self.assertNotEqual(rows[later]["window"]["from"], self.window["started"])
+        self.assertEqual(rows[revision]["revises"], first)
 
 
 class AssistantStatusTest(unittest.TestCase):

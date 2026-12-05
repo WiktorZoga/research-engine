@@ -48,7 +48,7 @@ class AcceptanceRegressionTest(unittest.TestCase):
         self.store = Store(self.project)
 
     def test_every_role_command_is_written_in_an_allowed_form(self):
-        for peer in native.PEERS:
+        for peer in native.peers(self.store):
             text = native.role_text(self.store, peer)
             self.assertNotIn("PROJECT", text)
             commands = role_commands(text)

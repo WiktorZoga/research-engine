@@ -31,8 +31,12 @@ supervised.record(store, claim, review, "Verifier")
 report = project / "REPORT.md"
 report.write_text(f"# Parity report\n\nThe [result](claim:{claim}) follows from $n^2=4k^2$.\n")
 synthesis.publish_markdown(store, report, native.budget(store)["started"])
-# The same report published again outside the window is a later version, not a second report.
+# A corrected version published after the window revises the first; a report that only shares
+# its title is a separate report.
+first = synthesis.publish_markdown(store, report, native.budget(store)["started"])
 report.write_text(f"# Parity report\n\nThe [result](claim:{claim}) follows from $n^2=4k^2$, for every integer $n$.\n")
+synthesis.publish_markdown(store, report, None, first)
+report.write_text("# Parity report\n\nA later window found nothing new.\n")
 synthesis.publish_markdown(store, report, None)
 (project / "knowledge" / "LITERATURE.md").write_text("# Baseline results\n\nWrite $n=2k$.\n")
 (project / "knowledge" / "REFUTED.md").write_text("# Refuted statements\n\nOdd squares are not even.\n")

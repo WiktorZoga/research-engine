@@ -59,7 +59,9 @@ rengine open --project "$project"
 This opens the lab: one Herdr session with a workspace for the project, the
 dashboard at <http://localhost:8099> and the Lab Assistant. No model starts
 until you start a research window with a budget, from the Assistant or with
-`rengine open --model … --minutes … --messages …`.
+`rengine open --model … --minutes … --messages …`. The team, a model and
+effort for each role, and the optional Consultant, referee and Writer are set
+in `project.toml` ([Operations](docs/OPERATIONS.md#the-team)).
 
 ## Documentation
 

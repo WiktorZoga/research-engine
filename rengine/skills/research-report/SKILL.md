@@ -6,16 +6,26 @@ description: Write a mathematical exposition of what the project has established
 agents/skills/reporter, Danus@6d92e8d agents/skills/human-summary/REPORT_WRITER_PROMPT.md. Apache-2.0. -->
 
 A report is a piece of mathematics written for a mathematician, not a log of
-what the agents did. Someone returning after a week should be able to state the
+what the agents did. If project.toml names a `report_exemplar`, read it first:
+it is this project's standard of exposition, not a template for content or
+length. Someone returning after a week should be able to state the
 main results precisely, see why they hold and how firmly, and choose the next
 mathematical step. Write in the project's report language, with TeX for
 mathematics.
 
-## Two kinds of text
+## Kinds of text
 
+- **Short note.** One result, refutation or finding: the precise statement,
+  the definitions it needs, the proof or its decisive step, the status and what
+  it changes. A page or two.
 - **Window report.** What this window changed in the mathematics. It must stand
   on its own: give the definitions and the earlier results a reader needs to
   follow the new work, but only those.
+- **Synthesis.** The state of the problem across many windows, for a reader who
+  has not followed them: the model, the main theorems with proofs or proof
+  ideas, the mechanisms and obstructions, what failed and why, the literature,
+  numerics and the open problems. It is organized by mathematics, never by
+  window, and may be long when the record is.
 - **OVERVIEW.md.** The current state of the problem for a human reader. The
   dashboard shows it under the problem statement, so do not repeat PROBLEM.md.
   It covers the main results, the state of knowledge, the obstructions, open
