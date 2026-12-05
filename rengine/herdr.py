@@ -53,6 +53,15 @@ def agent_details(store, agent_rows):
     return observed
 
 
+def assistant(agent_rows):
+    """The Lab Assistant's Herdr status, or None when it is not open."""
+    for row in agent_rows:
+        if row.get("terminal_title_stripped") == native.ASSISTANT and row.get("agent") == "claude":
+            status = row.get("agent_status")
+            return {"status": status if status in {"idle", "working", "blocked", "done"} else "unknown"}
+    return None
+
+
 def workspace_list(session):
     try:
         return call(session, "workspace", "list")["workspaces"]

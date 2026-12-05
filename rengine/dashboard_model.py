@@ -11,10 +11,6 @@ REVIEW_KINDS = {"verifier", "reviewer"}
 FORMAL_KINDS = {"lean", "certificate", "formal_proposal", "formal_draft"}
 
 
-def fixture(event):
-    return event.get("execution", {}).get("backend") == "fake"
-
-
 def actor(event, lane=None):
     execution = event.get("execution", {})
     return {"lane": lane or execution.get("executor") or event.get("lane"),
@@ -89,7 +85,7 @@ def review_row(event, when=None):
     review = event.get("review", {})
     return {"kind": event["kind"], "passed": event["passed"], "verdict": review.get("verdict"),
             "errors": review.get("errors", []), "gaps": review.get("gaps", []),
-            "sources": event.get("sources", []), "fixture": fixture(event),
+            "sources": event.get("sources", []),
             **actor(event), **(when or {})}
 
 
@@ -106,14 +102,14 @@ def claim_rows(state, journal):
         rows.append({
             "id": key, "number": meta.get("number"), "statement": row["statement"],
             "has_proof": bool(row["proof"]), "status": row["status"],
-            "needs_review": row["needs_review"], "fixture": row["fixture_review"],
+            "needs_review": row["needs_review"],
             "suspect": row["suspect"], "unsettled": row["unsettled_dependencies"],
             "deps": row["deps"], "dependents": dependents.get(key, []),
             "model": meta.get("model"),
             "researcher": meta.get("researcher"), "family": row["author_family"],
             "at": meta.get("at"), "approximate": meta.get("approximate", True),
             "reviews": [{key: review[key] for key in ("kind", "passed", "verdict", "model",
-                                                       "family", "fixture")} for review in reviews],
+                                                       "family")} for review in reviews],
             "supervised": [item["review"]["verdict"] for item in row.get("supervised_reviews", [])],
             "experiments": len(row["experiments"]),
             "formal": [item["kind"] for item in row["formal_evidence"]],

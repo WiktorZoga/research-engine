@@ -11,8 +11,20 @@ function order(projects) {
   });
 }
 
-function nowRows(projects) {
+const ASSISTANT = { working: ['running', 'working'], blocked: ['paused', 'waiting for your answer'] };
+
+function assistantLine(assistant) {
+  if (!assistant) return null;
+  const [kind, label] = ASSISTANT[assistant.status] || ['idle', 'idle'];
+  return h('p', { class: 'meta-line small' }, stateMark(kind, `Lab Assistant: ${label}`));
+}
+
+function nowRows(projects, assistant) {
   const rows = [];
+  if (assistant?.status === 'working') {
+    rows.push(h('li', { class: 'now-row' }, stateMark('running'), h('span', { class: 'now-agent' }, 'Lab Assistant'),
+      h('span', { class: 'now-task' }, 'Answering the operator'), h('span', { class: 'now-project' }), h('span', { class: 'now-time' })));
+  }
   for (const item of projects) {
     for (const name of item.sessions_working || []) {
       rows.push(h('li', { class: 'now-row' },
@@ -46,14 +58,15 @@ function projectRow(item) {
 
 export function labHome({ projects: data }) {
   const projects = order(data.projects || []);
-  const now = nowRows(projects);
+  const now = nowRows(projects, data.assistant);
   if (!projects.length) {
     return h('div', { class: 'page' },
       h('header', { class: 'page-header' }, h('h1', {}, 'Research Lab')),
       empty('No projects in this folder', 'Create one with rengine new <folder> PROBLEM.md, then reload.'));
   }
   return h('div', { class: 'page' },
-    h('header', { class: 'page-header' }, h('p', { class: 'kicker', translate: 'no' }, data.name), h('h1', {}, 'Research Lab')),
+    h('header', { class: 'page-header' }, h('p', { class: 'kicker', translate: 'no' }, data.name), h('h1', {}, 'Research Lab'),
+      assistantLine(data.assistant)),
     h('ol', { class: 'project-list' }, projects.map(projectRow)),
     now.length ? h('section', { class: 'section', 'aria-labelledby': 's-now' },
       h('div', { class: 'section-head' }, h('h2', { id: 's-now' }, 'Working now')), h('ul', { class: 'now-list' }, now)) : null);

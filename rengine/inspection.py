@@ -23,9 +23,7 @@ def claims(state):
                      "author_family": node["family"], "cross_review": state.cross_review(key),
                      **node["content"], **evidence, "supervised_reviews": supervised.reviews(state, key),
                      "submissions": submissions.get(key, []),
-                     "observed_models": node.get("execution", {}).get("observed_models", []),
-                     "fixture_review": any(item.get("execution", {}).get("backend") == "fake"
-                                           for item in evidence["proof_review"] if item["passed"])})
+                     "observed_models": node.get("execution", {}).get("observed_models", [])})
     return rows
 
 

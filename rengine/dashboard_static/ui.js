@@ -243,11 +243,10 @@ export function chains(claims) {
   return memo;
 }
 
-// Exceptions worth a flag. Project-wide facts, such as simulated agents, are stated once.
-export function flags(claim, { simulated = false, weakest = null } = {}) {
+// Exceptions worth a flag.
+export function flags(claim, { weakest = null } = {}) {
   const out = [];
   const alive = level(claim.status).rung >= 0;
-  if (claim.fixture && !simulated) out.push(h('span', { class: 'flag flag-sim', title: 'A passing review came from the fake backend. It verifies nothing.' }, 'Simulated review'));
   if (claim.needs_review && alive) out.push(h('span', { class: 'flag flag-warn', title: 'A review found errors or gaps, or a dependency was rejected.' }, 'Needs repair'));
   if (claim.suspect?.length) out.push(h('span', { class: 'flag flag-danger', title: 'Depends on a refuted or retracted result.' }, 'Rests on a rejected result'));
   else if (alive && weakest && level(weakest.status).rung < level(claim.status).rung && level(weakest.status).rung < 3) {

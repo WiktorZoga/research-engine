@@ -65,8 +65,8 @@ async function detail(path) {
 function signature() {
   const route = parseHash();
   if (route.scope === 'lab') {
-    return JSON.stringify((app.projects?.projects || []).map((item) =>
-      [item.slug, item.revision, campaignState(item.campaign).label, item.sessions_working]));
+    return JSON.stringify([app.projects?.assistant?.status, (app.projects?.projects || []).map((item) =>
+      [item.slug, item.revision, campaignState(item.campaign).label, item.sessions_working])]);
   }
   const lab = app.labs.get(route.slug);
   return JSON.stringify([route.slug, lab?.revision, lab?.campaign,

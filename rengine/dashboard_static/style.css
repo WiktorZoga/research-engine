@@ -277,7 +277,7 @@ input[type="search"] { width: 220px; }
   display: inline-flex; align-items: center; white-space: nowrap; font-size: 0.75rem; line-height: 1.5; padding: 0 6px;
   border-radius: var(--radius-s); border: 1px solid var(--line-strong); color: var(--ink-2);
 }
-.flag-sim, .tag-sim { color: var(--sim); border-color: var(--sim-line); background: var(--sim-bg); }
+.tag-sim { color: var(--sim); border-color: var(--sim-line); background: var(--sim-bg); }
 .flag-warn { color: var(--warn-text); border-color: color-mix(in srgb, var(--warn-text) 45%, transparent); }
 .flag-danger { color: var(--rejected-text); border-color: color-mix(in srgb, var(--rejected) 45%, transparent); }
 .flag-row { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -436,7 +436,6 @@ input[type="search"] { width: 220px; }
 .ladder-key li { display: grid; grid-template-columns: 40px 1fr; gap: 0 8px; align-items: center; }
 .ladder-key li .small { grid-column: 2; }
 .ladder-key li.current > span:first-of-type { font-weight: 600; }
-.sim-note { color: var(--sim); }
 .chain-note { color: var(--ink-2); line-height: 1.5; padding: 6px 8px; border-radius: var(--radius-s); background: var(--sunken); }
 
 /* ---- experiments, literature, reports ------------------------------------ */

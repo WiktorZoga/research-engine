@@ -129,3 +129,14 @@ class LabTest(unittest.TestCase):
         self.assertEqual(argv[-2:], ["--", "Begin the approved research window. Stopping criterion: One reviewed lemma"])
         self.assertIn("Write the user-facing report in Polish", argv[argv.index("--append-system-prompt") + 1])
         self.assertFalse(researcher.active(self.store, "main"), error)
+
+
+class AssistantStatusTest(unittest.TestCase):
+    def test_lab_summary_reports_the_assistant_apart_from_projects(self):
+        from rengine import dashboard, herdr
+        row = {"agent": "claude", "terminal_title_stripped": native.ASSISTANT, "agent_status": "blocked", "pane_id": "w3:p3"}
+        self.assertEqual(herdr.assistant([row]), {"status": "blocked"})
+        self.assertEqual(herdr.assistant([{**row, "agent_status": "strange"}]), {"status": "unknown"})
+        self.assertIsNone(herdr.assistant([{**row, "terminal_title_stripped": "Main"}]))
+        with tempfile.TemporaryDirectory() as folder, patch("rengine.herdr.agents", return_value=[row]):
+            self.assertEqual(dashboard.Lab(folder).summary()["assistant"], {"status": "blocked"})

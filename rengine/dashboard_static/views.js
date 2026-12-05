@@ -6,7 +6,6 @@ import { page, header, section, resultLine, linkify } from './reader.js';
 
 const byNumber = (lab) => new Map(lab.claims.map((claim) => [claim.number, claim]));
 const byId = (lab) => new Map(lab.claims.map((claim) => [claim.id, claim]));
-const simulated = (lab) => Boolean(lab.project.demo);
 const who = (item) => item.researcher || item.lane || 'Operator';
 
 export function results({ lab }) {
@@ -24,7 +23,6 @@ export async function claim({ lab, id, detail }) {
   const ids = byId(lab);
   const info = level(data.status);
   const weakest = chains(lab.claims).get(summary.id);
-  const sim = simulated(lab);
 
   const banner = data.status === 'refuted'
     ? h('aside', { class: 'notice notice-danger' }, h('p', { class: 'notice-title' }, 'Refuted'), data.refutation ? prose(data.refutation) : null)
@@ -59,7 +57,6 @@ export async function claim({ lab, id, detail }) {
       h('span', { class: 'verdict' }, VERDICT[review.verdict] || review.verdict),
       h('span', { class: 'review-who' }, roleName(review.kind), ' ', review.model || review.lane || null),
       review.family ? h('span', { class: 'muted' }, `${review.family} family`) : null,
-      review.fixture && !sim ? h('span', { class: 'flag flag-sim' }, 'Simulated') : null,
       review.at ? when(review.at, review.approximate) : null),
     review.errors.length ? h('div', { class: 'findings' }, h('p', { class: 'findings-title' }, 'Errors'), h('ul', {}, review.errors.map((text) => h('li', {}, inline(text))))) : null,
     review.gaps.length ? h('div', { class: 'findings' }, h('p', { class: 'findings-title' }, 'Gaps'), h('ul', {}, review.gaps.map((text) => h('li', {}, inline(text))))) : null,
@@ -86,10 +83,9 @@ export async function claim({ lab, id, detail }) {
     h('div', { class: 'rail-block' }, h('p', { class: 'rail-label' }, 'Verification'),
       h('div', { class: `rail-status tone-${info.tone}` }, ladder(data.status, { large: true }), h('strong', {}, info.label)),
       h('p', { class: 'muted small' }, info.help),
-      sim && data.fixture ? h('p', { class: 'small sim-note' }, 'The accepting reviews were simulated.') : null,
       weaker ? h('p', { class: 'small chain-note' }, 'Only as strong as its foundation: it rests on ', claimRef(weakest), `, which is ${level(weakest.status).label.toLowerCase()}.`) : null,
-      flags(data, { simulated: true }).filter((node) => !node.textContent.startsWith('Rests on Claim')).length
-        ? h('div', { class: 'flag-row' }, flags(data, { simulated: true })) : null,
+      flags(data).filter((node) => !node.textContent.startsWith('Rests on Claim')).length
+        ? h('div', { class: 'flag-row' }, flags(data)) : null,
       ladderKey(data.status)),
     h('div', { class: 'rail-block' }, h('p', { class: 'rail-label' }, 'Dependencies'),
       data.deps.length ? h('ul', { class: 'ref-list' }, data.deps.map((key) => h('li', {}, claimRef(ids.get(key), { statement: true })))) : null,

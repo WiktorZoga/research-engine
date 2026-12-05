@@ -110,7 +110,7 @@ class Lab:
             except (OSError, ValueError, KeyError) as error:
                 projects.append({"slug": slug, "error": type(error).__name__})
         return {"name": self.root.name if not self.single else self.root.parent.name,
-                "single": self.single, "projects": projects,
+                "single": self.single, "projects": projects, "assistant": herdr.assistant(observed),
                 "dashboard_id": herdr.dashboard_id(self.root, self.herdr_session)}
 
 
