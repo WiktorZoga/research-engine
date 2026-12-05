@@ -137,17 +137,33 @@ export function linkify(node, lab, sources = new Set()) {
   return node;
 }
 
-// A researcher may save a report again for the same session. Show the last version.
+// An author may save a report again for the same session, or publish it again under the
+// same title. Both are versions of one report; show the last one.
+function family(reports) {
+  const parent = new Map(reports.map((row) => [row.id, row.id]));
+  const find = (id) => (parent.get(id) === id ? id : find(parent.get(id)));
+  const first = new Map();
+  for (const row of reports) {
+    for (const key of [`w|${row.author?.researcher || ''}|${row.window?.from ?? row.id}`, `t|${row.author?.researcher || ''}|${row.title}`]) {
+      if (first.has(key)) parent.set(find(row.id), find(first.get(key)));
+      else first.set(key, row.id);
+    }
+  }
+  return find;
+}
 function current(reports) {
+  const root = family(reports);
   const latest = new Map();
   for (const row of reports) {
-    const key = `${row.author?.researcher || ''}|${row.window?.from ?? row.id}`;
+    const key = root(row.id);
     if (!latest.has(key) || (row.at || 0) > (latest.get(key).at || 0)) latest.set(key, row);
   }
   return newest([...latest.values()]);
 }
-const versions = (reports, row) => newest(reports.filter((item) => item.author?.researcher === row.author?.researcher
-  && (item.window?.from ?? item.id) === (row.window?.from ?? row.id)));
+const versions = (reports, row) => {
+  const root = family(reports);
+  return newest(reports.filter((item) => root(item.id) === root(row.id)));
+};
 const byline = (row) => [row.author?.researcher, row.author?.model ? `(${row.author.model})` : null].filter(Boolean).join(' ');
 
 const reportStatus = (report) => ({ unreviewed: 'Not reviewed yet', pass: 'Reviewed', gaps: 'Review found gaps', fail: 'Review rejected it' }[report.status] || report.status);
@@ -174,7 +190,8 @@ export async function overview({ lab, detail }) {
     }),
     lab.project.overview ? h('section', { class: 'section overview-text', 'aria-labelledby': 's-state' },
       h('div', { class: 'section-head' }, h('h2', { id: 's-state' }, 'State of research')),
-      linkify(prose(lab.project.overview.replace(/^#\s+.+\n?/, ''), 'reading'), lab)) : null,
+      // Its own headings sit one level below the section's.
+      linkify(prose(lab.project.overview.replace(/^#\s+.+\n?/, '').replace(/^(#{2,5}) /gm, '#$1 '), 'reading'), lab)) : null,
     section('Latest report', latest
       ? h('div', { class: 'report-teaser' },
         h('a', { class: 'report-title', href: to(`/reports/${latest.id}`) }, inline(latest.title)),

@@ -57,8 +57,12 @@ test('lab opens a project and preserves all four views on mobile', async (t) => 
 
 test('report math links to the proof and its exact-version review', async (t) => {
   const page = await open(t, 'p/parity/reports');
+  await page.locator('.report-title').first().waitFor();
+  assert.equal(await page.locator('.report-title').count(), 1);
   await page.locator('.report-title').click();
   await page.locator('main .katex').first().waitFor();
+  await page.getByText('Saved versions (2)').waitFor();
+  await page.getByText('for every integer').waitFor();
   await page.getByRole('link', { name: 'result', exact: true }).click();
   await page.waitForURL(/\/claims\/1$/);
   await page.locator('.proof .katex').first().waitFor();
@@ -70,6 +74,7 @@ test('Library renders project Markdown and Sessions shows live status and checkp
   const page = await open(t, 'p/parity');
   await page.getByRole('heading', { name: 'State of research' }).waitFor();
   await page.getByText('Every even square is divisible by').waitFor();
+  assert.equal(await page.locator('.overview-text h3').count(), 0);
   await page.getByRole('link', { name: 'Library', exact: true }).click();
   await page.getByRole('heading', { name: 'Counterexamples and failed approaches' }).waitFor();
   await page.getByText('Odd squares are not even.').waitFor();
