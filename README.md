@@ -56,7 +56,7 @@ Results meant for publication still need human review.
 
 The working procedures are short Agent Skills in [`rengine/skills`](rengine/skills)
 (`math-research`, `math-prove`, `math-literature`, `math-experiment`,
-`math-review`, `research-report`) and three role files in
+`math-review`, `research-report`) and four role files in
 [`rengine/roles`](rengine/roles).
 
 ## The dashboard
@@ -92,8 +92,18 @@ rengine doctor .
 
 If the shell cannot find `rengine`, run `uv tool update-shell` and open a new terminal.
 
-`rengine open` starts the Herdr session and the dashboard. Opening the lab does
-not start any model.
+`rengine open` starts one Herdr session, `research-lab`, with a workspace for
+each project, and one dashboard on `localhost:8099` that switches between
+projects. Running it again reuses what is already open. It never starts or
+resumes a research window by itself.
+
+The lab's own workspace has a **Lab Assistant** tab: a Claude Code session with
+Remote Control, so the operator can reach it from the Claude app on a phone
+under the name *Research Lab Assistant*. It reports project status and reports,
+and with the operator's approval in that conversation it creates projects,
+starts or stops research windows within the approved budget, and passes
+guidance to a project's Main. It does not do research and cannot raise a budget.
+See [Operations](docs/OPERATIONS.md#the-lab).
 
 ## Quickstart
 
@@ -138,6 +148,14 @@ example `report_language = "Polish"`.
 - [Security](docs/SECURITY.md): what each session, tool and the dashboard can reach
 - [Lean certification](docs/VERIFIER.md): the independent verifier workflow
 - [Development](docs/DEVELOPMENT.md): tests and changes to roles or skills
+
+## Roadmap
+
+- Configure the number of researchers and verifiers for each project.
+- Choose the model and reasoning effort for each role.
+- Give the verifier a fresh context for each submission.
+
+A separate strategic consultant is an optional extension.
 
 ## Acknowledgements
 

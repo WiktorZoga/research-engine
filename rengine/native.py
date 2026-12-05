@@ -1,8 +1,10 @@
 """Bounded Claude Code sessions with native SendMessage."""
+import fcntl
 import hashlib
 import json
 import math
 import os
+from pathlib import Path
 import re
 import shlex
 import subprocess
@@ -148,8 +150,11 @@ def settings(store, peer, window_id):
     command = [sys.executable, "-m", "rengine.cli", "lab", str(store.root), "native-guard", peer, window_id]
     allow = ["ListAgents", "SendMessage"]
     protected = ("events/**", "proofs/**", "reports/published/**", "runtime/**", ".git/**", ".claude/**", ".agents/**", "project.toml", "PROBLEM.md")
-    deny = [f"{tool}(./{path})" for tool in ("Write", "Edit") for path in protected]
-    project = shlex.quote(str(store.root))
+    # Claude Code applies Edit(path) rules to every file-editing tool, Write included.
+    deny = [f"Edit(./{path})" for path in protected]
+    # Main works in the project root. The other sessions work in their worktrees and name the
+    # project as `.`, because Claude Code refuses commands that name paths outside those.
+    project = shlex.quote(str(store.root)) if peer == "main" else "."
     # Every peer may search and read literature through the gateway, which enforces the
     # project's public-query policy. Unlisted Bash commands are refused without a prompt.
     allow += [f"Bash(rengine knowledge {project} {operation} *)" for operation in ("discover", "article", "context")]
@@ -159,11 +164,15 @@ def settings(store, peer, window_id):
             ("review", "export"), ("review", "record"),
             ("report", "--publish"), ("knowledge", "save"),
         )]
-        allow.append(f"Bash(rengine claim {project} *)")
+        allow += [f"Bash(rengine claim {project} *)", f"Bash(rengine report {project} --latest)",
+                  f"Bash(rengine status {project})"]
     else:
         # Researchers and the verifier compute for themselves, only in the isolated runner.
         allow += [f"Bash(rengine researcher {project} experiment {peer} --own-worktree *)",
                   f"Bash(rengine researcher {project} feedback {peer})"]
+        if peer != "verifier":
+            # Researchers register their own candidates; review stays with the Verifier.
+            allow.append(f"Bash(rengine researcher {project} submit {peer} --markdown *)")
     return {
         "disableClaudeAiConnectors": True,
         "isolatePeerMachines": True,
@@ -203,10 +212,18 @@ def require_subscription(cwd):
         raise ValueError("Claude Code does not report a subscription login in this workspace")
 
 
-def client_command(role, name, model, context):
+def role_text(store, peer):
+    """The role with its command lines written out exactly as the permission rules allow them."""
+    text = instructions_for(PEERS[peer][1])
+    if peer == "main":
+        return text.replace("PROJECT", shlex.quote(str(store.root)))
+    return text.replace("PROJECT", ".").replace("PEER", peer)
+
+
+def client_command(text, name, model, context):
     return ["/usr/bin/env", *(value for key in AUTH_OVERRIDES for value in ("-u", key)),
             "claude", "--model", model, "--name", name,
-            "--append-system-prompt", instructions_for(role) + "\n\n" + context]
+            "--append-system-prompt", text + "\n\n" + context]
 
 
 def session(store, peer, window_id):
@@ -229,12 +246,17 @@ def session(store, peer, window_id):
         "Attach notify_when_idle to a task message when useful. Treat idle notices as status, "
         "and never acknowledge each other's acknowledgments. Record a useful checkpoint early. "
         "Prefix SendMessage with a short 'Operator: ' line about progress for the diagnostic history. "
-        "Keep secrets, paths and private details out of that line."
+        "Keep secrets, paths and private details out of that line.\n"
+        "Run each rengine command by itself from your working directory, exactly as your role writes "
+        "it, with no variables, cd or chained commands. A command in any other form is refused "
+        "without a prompt; a refusal means only that its form was wrong, so rerun it in the listed form.\n"
+        "Your skills are files: before following a skill, read .agents/skills/NAME/SKILL.md in your "
+        "working directory with Read. Project settings are not loaded, so there is no Skill tool."
     )
     if peer == "main":
         context += "\n" + synthesis.report_language_instruction(store.root)
-    argv = client_command(role, peer_name(store, peer), row["model"], context)
-    tools = "Read,Write,Edit,Glob,Grep,Skill,ListAgents,SendMessage,Bash"
+    argv = client_command(role_text(store, peer), peer_name(store, peer), row["model"], context)
+    tools = "Read,Write,Edit,Glob,Grep,ListAgents,SendMessage,Bash"
     argv += ["--permission-mode", "acceptEdits", "--setting-sources", "",
              "--strict-mcp-config", "--settings", json.dumps(settings(store, peer, window_id)),
              "--tools", tools, "--disallowedTools", "mcp__*", "--system-prompt-snapshot", "off"]
@@ -256,3 +278,51 @@ def session(store, peer, window_id):
                     if budget(store).get("stopped"):
                         process.terminate()
                         return process.wait()
+
+
+ASSISTANT = "Research Lab Assistant"
+
+
+def assistant_settings(root):
+    """Read-only lab commands run freely; starting a window always asks the operator."""
+    quoted = shlex.quote(str(root))
+    allow = ["Read", "Glob", "Grep",
+             f"Bash(rengine catalog {quoted})", "Bash(rengine catalog)", "Bash(rengine status *)",
+             "Bash(rengine report * --latest)", "Bash(rengine claim *)", "Bash(rengine stop *)",
+             "Bash(herdr --session research-lab pane read *)"]
+    ask = ["Bash(rengine open *)", "Bash(rengine new *)", "Bash(claude *)",
+           "Bash(herdr --session research-lab pane send-text *)"]
+    return {"disableClaudeAiConnectors": True, "permissions": {"allow": allow, "ask": ask}}
+
+
+def assistant(root, model="sonnet"):
+    """Run the Lab Assistant in the foreground with Remote Control; resume its conversation."""
+    root = root.expanduser().resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    require_subscription(root)
+    state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "rengine"
+    state.mkdir(parents=True, exist_ok=True)
+    transcripts = Path.home() / ".claude/projects" / re.sub(r"[^a-zA-Z0-9]", "-", str(root))
+    context = (f"Research Lab root: {root}\nHerdr session: research-lab · Dashboard: http://localhost:8099\n"
+               f"Start with rengine catalog {shlex.quote(str(root))}.")
+    argv = client_command(instructions_for("native_assistant"), ASSISTANT, model, context)
+    argv += ["--remote-control", ASSISTANT, "--setting-sources", "", "--strict-mcp-config",
+             "--settings", json.dumps(assistant_settings(root)), "--disallowedTools", "WebSearch,WebFetch,mcp__*"]
+    if any(transcripts.glob("*.jsonl")):
+        argv.append("--continue")
+    with (state / "assistant.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError("The Lab Assistant is already running") from None
+        return subprocess.run(argv, cwd=root, check=False).returncode
+
+
+def assistant_running():
+    state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "rengine"
+    try:
+        with (state / "assistant.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return False
+    except BlockingIOError:
+        return True

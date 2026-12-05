@@ -47,7 +47,9 @@ def read_proof(text):
         body = body.partition("\n")[2].lstrip("\n")
     match = re.fullmatch(r"## Statement[ \t]*\n(.+?)\n## Proof[ \t]*\n(.+)", body, flags=re.DOTALL)
     if not match or not all(0 < len(part.strip()) <= 32000 for part in match.groups()):
-        raise ValueError("Write nonempty ## Statement and ## Proof sections of up to 32000 characters each")
+        raise ValueError("Use this layout: an optional '# Title' line, then '## Statement', then '## Proof', "
+                         "each nonempty and at most 32000 characters. Put scope or remarks inside "
+                         "the Statement; nothing else may precede it.")
     return tuple(part.strip() for part in match.groups())
 
 

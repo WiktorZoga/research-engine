@@ -124,7 +124,8 @@ def launch(args):
     if not re.fullmatch(r"[a-zA-Z0-9_-]+", session):
         raise ValueError("Invalid Herdr session name")
     workspaces = workspace_list(session)
-    central, panes = ensure_workspace(session, workspaces, LABEL, root, ("Dashboard", "Terminal"))
+    central, panes = ensure_workspace(session, workspaces, LABEL, root,
+                                     ("Dashboard", "Terminal", "Assistant") if session == SESSION else ("Dashboard", "Terminal"))
 
     def run(pane, *values):
         subprocess.run([*command(session), "pane", "run", pane["pane_id"],
@@ -144,6 +145,9 @@ def launch(args):
             time.sleep(0.1)
         else:
             raise ValueError("The dashboard did not start. Inspect the Dashboard tab in Herdr.")
+    if session == SESSION and not native.assistant_running() and not panes["Assistant"].get("agent"):
+        # The daily lab keeps one Assistant with Remote Control; it resumes its last conversation.
+        run(panes["Assistant"], "assistant", "--root", str(root))
     target = central
     if project:
         labels = {label: peer for peer, (label, _) in native.PEERS.items()}
@@ -157,7 +161,8 @@ def launch(args):
             for peer in ("researcher-1", "researcher-2", "verifier", "main"):
                 label, _ = native.PEERS[peer]
                 run(peers[label], "lab", str(project), "native-session", peer, window["id"])
-    print(f"Dashboard: http://localhost:{PORT} · Herdr: {session}", flush=True)
+    print(f"Dashboard: http://localhost:{PORT} · Herdr: {session}"
+          + (f" · Remote Control: {native.ASSISTANT}" if session == SESSION else ""), flush=True)
     if not args.no_attach:
         call(session, "workspace", "focus", target)
         os.execvp("herdr", command(session))

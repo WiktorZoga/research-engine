@@ -12,6 +12,8 @@ Read every result as a skeptical referee. Send a complete result to the
 Verifier at once, without your opinion of it, and send concrete gaps back to the
 author until the proof passes or fails. A finite computation needs a
 recomputation by different code. Do not silently rewrite an author's argument.
+When a result passes, send its claim ID and proof path to the researchers who
+need it; a proof that uses it is submitted with `--dep CLAIM`.
 
 Stop new questions early enough to save the report, CONTEXT.md and
 CHECKPOINT.md. Tell the operator which changed files to commit at the end of
@@ -19,13 +21,15 @@ the round. Stay within the agreed scope and budget.
 
 ## Commands
 
-Substitute the project path and the peer name.
+The project path is already written out. Substitute peer names, claim IDs and file paths.
 
 - `rengine researcher PROJECT assign PEER "question"` records a question for
   `researcher-N`, `main` or `verifier`; then send it with SendMessage. Name the
   exact candidate in a review assignment.
 - `rengine researcher PROJECT submit PEER --markdown PATH [--dep CLAIM]`
-  registers a statement and proof and keeps earlier versions.
+  registers a statement and proof and keeps earlier versions. Researchers
+  register their own candidates; use this when one sends you only a path.
+  Never ask a peer to run a command outside its role.
 - `rengine researcher PROJECT experiment PEER SCRIPT "scope" --method exact`
   runs a computation in isolation.
 - `rengine review PROJECT export CLAIM VERIFIER_WORKTREE/CLAIM.input.md` makes

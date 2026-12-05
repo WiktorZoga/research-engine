@@ -1,10 +1,28 @@
 # Operations
 
-## Sessions
+## The lab
 
-`rengine open` starts the Herdr session `research-lab` and the dashboard at
-`http://localhost:8099`. Return to a running session with
-`herdr --session research-lab`.
+`rengine open` opens the whole lab: the Herdr session `research-lab`, one
+dashboard at `http://localhost:8099` for every project under
+`~/research-projects`, and the **Research Lab** workspace with three tabs:
+Dashboard (its server), Terminal and Assistant. Each project opened with
+`--project` gets its own workspace with Main, both researchers and the Verifier.
+Running the command again reuses what is already running and starts no model
+window. Return to the lab with `herdr --session research-lab`.
+
+The **Lab Assistant** is a Claude Code session with Remote Control, named
+`Research Lab Assistant`. Open it on a phone from Claude → Code on the same
+account. It reads the lab's state, starts, stops and resumes windows and passes
+goals to a project's Main; it does not do the research. Starting a window,
+creating a project and typing into Main's pane always ask the operator.
+
+After a restart, `rengine open` starts the Herdr server, the dashboard and the
+Assistant again; the Assistant continues its last conversation and appears
+again under the same name on the phone. Project files, the journal and the
+conversations of the research sessions are kept, but no research window resumes
+until the operator starts one with `--resume`.
+
+## Sessions
 
 | Goal | Command |
 | --- | --- |

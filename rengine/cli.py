@@ -18,6 +18,21 @@ def show(value):
     print(json.dumps(value, ensure_ascii=False, indent=2))
 
 
+def session_project(cwd):
+    """`.` from a session worktree names the project that owns it.
+
+    Researchers and the Verifier work in PROJECT/runtime/researchers/NAME/worktree. Claude Code
+    refuses shell commands that name a path outside the session's working directories, so their
+    commands cannot spell out the project path.
+    """
+    cwd = cwd.resolve()
+    if cwd.name == "worktree" and cwd.parent.parent.name == "researchers" and cwd.parents[2].name == "runtime":
+        project = cwd.parents[3]
+        if (project / "project.toml").is_file():
+            return project
+    return cwd
+
+
 def main(argv=None):
     cli = argparse.ArgumentParser(prog="rengine")
     cli.add_argument("--version", action="version", version=f"rengine {__version__}")
@@ -63,6 +78,9 @@ def main(argv=None):
     readings.add_parser("library")
     readings.add_parser("notebook")
     default_root = Path.home() / "research-projects"
+    helper = actions.add_parser("assistant")
+    helper.add_argument("--root", type=Path, default=default_root)
+    helper.add_argument("--model", default="sonnet")
     catalog = actions.add_parser("catalog")
     catalog.add_argument("root", type=Path, nargs="?", default=default_root)
     cockpit = actions.add_parser("open", help="Open the local lab at localhost:8099 and attach Herdr")
@@ -155,6 +173,8 @@ def dispatch(args):
     if verb == "dashboard":
         dashboard.serve(args.project, args.port, args.assets, herdr_session=args.herdr_session)
         return
+    if verb == "assistant":
+        raise SystemExit(native.assistant(args.root, args.model))
     if verb == "catalog":
         show(inspection.catalog(args.root.expanduser().resolve()))
         return
@@ -181,6 +201,8 @@ def dispatch(args):
         sys.stdout.buffer.write(certificate_payload(
             args.target, json.loads(Path(args.request_file).read_bytes()), Path(args.record).read_bytes()))
         return
+    if str(args.project) == ".":
+        args.project = session_project(Path.cwd())
     if not (args.project / "project.toml").is_file():
         raise ValueError("Missing project.toml")
     store = Store(args.project)

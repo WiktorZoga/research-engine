@@ -7,7 +7,7 @@ When `rengine open` receives a model and a budget, the launcher:
 - removes environment variables that override the login, and requires a
   subscription login;
 - ignores user settings, claude.ai connectors and MCP servers;
-- enables only `Read`, `Write`, `Edit`, `Glob`, `Grep`, `Skill`, `ListAgents`,
+- enables only `Read`, `Write`, `Edit`, `Glob`, `Grep`, `ListAgents`,
   `SendMessage` and `Bash`, without the built-in WebSearch and WebFetch;
 - uses Claude Code tool settings to block reads and writes outside the
   session's working directories;

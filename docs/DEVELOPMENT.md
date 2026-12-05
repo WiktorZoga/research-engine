@@ -27,6 +27,12 @@ Browser tests need the assets from `scripts/install-dashboard-assets.sh`. Tests
 use stand-in clients and never call a model. Cases that need local tools
 (bubblewrap, Lean, poppler) report a skip when the tool is missing.
 
+`scripts/claude-permissions/check.py` runs the whole research cycle through the
+installed Claude Code with each session's real settings and working directory,
+with a scripted stand-in for the model, and checks that every role command is
+allowed and that isolation still refuses the rest. Run it with the installed
+engine's Python after changing roles, command forms or settings.
+
 [LIVE_ACCEPTANCE.md](LIVE_ACCEPTANCE.md) describes a short end-to-end run with a
 real model. Run it only after the operator has approved the account, model and
 budget.
