@@ -9,6 +9,9 @@ without changing the version:
 uv tool install --force --no-cache --python 3.12 --with-requirements requirements-lock.txt .
 ```
 
+A running dashboard keeps its old code; restart it as described in
+[Operations](OPERATIONS.md#the-lab).
+
 In a virtual environment, install `requirements-lock.txt` and then
 `python -m pip install --no-deps .`. For an important project, record the engine
 commit next to the version pin in `project.toml`.

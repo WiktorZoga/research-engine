@@ -22,6 +22,41 @@ again under the same name on the phone. Project files, the journal and the
 conversations of the research sessions are kept, but no research window resumes
 until the operator starts one with `--resume`.
 
+The dashboard keeps running the code it started with. After updating
+Research Engine, stop it with Ctrl-C in the Dashboard tab and run `rengine open`
+again.
+
+## A first project
+
+Write a `PROBLEM.md` with the question, its definitions and what would count as
+progress. If earlier work exists, add a `CONTEXT.md` with what is proved, what
+failed and why, and the relevant literature. Do not put directions or expected
+answers into either file.
+
+```bash
+project="$HOME/research-projects/finite-trees"
+rengine new "$project" examples/finite-trees/PROBLEM.md
+git -C "$project" add . && git -C "$project" commit -m "Record the problem"
+rengine open --project "$project"
+```
+
+The project gets a Herdr workspace with four tabs. The capture below shows it
+before any model starts.
+
+<p align="center">
+  <img src="assets/herdr-workspace.png" width="800" alt="Herdr shows the finite-trees workspace with tabs named Main, Researcher 1, Researcher 2 and Verifier.">
+</p>
+
+Start a research window with an explicit budget:
+
+```bash
+rengine open --project "$project" --model opus --minutes 60 --messages 16 \
+  --criterion "Stop after one new result has been reviewed, or report the exact obstruction."
+```
+
+To have Main write reports in another language, set it in `project.toml`, for
+example `report_language = "Polish"`.
+
 ## Sessions
 
 | Goal | Command |

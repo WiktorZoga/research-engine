@@ -137,7 +137,7 @@ def architecture():
         label(744, 438, "SIGNED CERT"),
     ]
     b += [
-        node(32, 232, 136, 72, "YOU", "Operator", "goal · budget", "ext"),
+        node(32, 232, 136, 72, "YOU", "Operator", "via Lab Assistant", "ext"),
         node(288, 232, 176, 72, "LEAD", "Main", "strategy · CONTEXT.md", "session"),
         node(288, 72, 176, 72, "×2", "Researchers", "prove · search · compute", "session"),
         node(584, 232, 176, 72, "REVIEW", "Verifier", "Pass · Gaps · Fail", "focal"),
