@@ -1,7 +1,7 @@
 # Skills
 
-Research Engine is driven through Agent Skills. Claude Code and Codex load the
-skills below from `.agents/skills` when this repository is open.
+Research Engine is driven through Agent Skills. Claude Code loads the skills
+below when this repository is open.
 
 ## For you and your agent
 

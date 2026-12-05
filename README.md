@@ -9,7 +9,7 @@ every proof at the exact version submitted, and keeps what it learns in Git.
 
 ## Get started
 
-Clone the repository, open it in Claude Code or Codex, and ask:
+Clone the repository, open it in Claude Code, and ask:
 
 > Install Research Engine and help me start a project on my problem.
 
