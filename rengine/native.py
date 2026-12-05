@@ -435,13 +435,13 @@ ASSISTANT = "Research Lab Assistant"
 
 
 def assistant_settings(root):
-    """Read-only lab commands run freely; starting a window always asks the operator."""
+    """Read-only lab commands run freely; starting a window or trusting a project always asks the operator."""
     quoted = shlex.quote(str(root))
     allow = ["Read", "Glob", "Grep",
              f"Bash(rengine catalog {quoted})", "Bash(rengine catalog)", "Bash(rengine status *)",
              "Bash(rengine report * --latest)", "Bash(rengine claim *)", "Bash(rengine stop *)",
              "Bash(herdr --session research-lab pane read *)"]
-    ask = ["Bash(rengine open *)", "Bash(rengine new *)", "Bash(claude *)",
+    ask = ["Bash(rengine open *)", "Bash(rengine new *)", "Bash(rengine trust *)", "Bash(claude *)",
            "Bash(herdr --session research-lab pane send-text *)"]
     return {"disableClaudeAiConnectors": True, "permissions": {"allow": allow, "ask": ask}}
 

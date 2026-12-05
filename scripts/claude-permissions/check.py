@@ -14,7 +14,7 @@ import subprocess
 import sys
 import time
 
-from rengine import native, researcher
+from rengine import native, researcher, trust
 from rengine.store import Store
 
 HERE = Path(__file__).resolve().parent
@@ -90,11 +90,44 @@ def step(peer, label, calls, expect=True):
     return rows
 
 
+def trust_check():
+    """Workspace trust on real interactive Claude Code: no prompt is typed, so no model is called.
+
+    A new project is its own Git repository, and trust given to the lab folder above it does not
+    reach into it. The window must be refused before its clock starts; one accepted answer for the
+    project root must then cover every session's worktree, the second verifier's included.
+    """
+    config = WORK / "home" / ".claude.json"
+    seeded = json.loads(config.read_text()) if config.exists() else {}
+    seeded.update({"hasCompletedOnboarding": True, "theme": "dark",
+                   "customApiKeyResponses": {"approved": [env["ANTHROPIC_API_KEY"][-20:]], "rejected": []}})
+    seeded.setdefault("projects", {})[str(project.parent)] = {"hasTrustDialogAccepted": True}
+    config.write_text(json.dumps(seeded))
+    os.environ["CLAUDE_CONFIG_DIR"] = str(WORK / "home")
+
+    def expect(label, shown, ok):
+        outcomes.append((ok, "trust", label, "allowed" if ok else "failed", True, shown, ""))
+
+    first = trust.dialog(project, env=env)
+    expect("new project asks", first, first == "asks")
+    try:
+        trust.require(project, env=env)
+        expect("window refused", "not refused", False)
+    except ValueError as refusal:
+        expect("window refused", str(refusal)[:60], "rengine trust" in str(refusal))
+    expect("accept once", trust.dialog(project, accept=True, env=env), trust.recorded(project))
+    for peer in window["peers"]:
+        answer = trust.dialog(wt[peer], env=env)
+        expect("covered", f"{peer} {answer}", answer == "trusted")
+
+
 def claims():
     return json.loads(subprocess.check_output(["rengine", "status", P]))["claims"]
 
 
 try:
+    # 0. Workspace trust, before any session starts.
+    trust_check()
     # 1. Main delegates.
     step("main", "delegate", [
         tool("Read", file_path=f"{P}/.agents/skills/math-research/SKILL.md"),

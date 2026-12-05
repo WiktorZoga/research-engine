@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 
-from . import native, researcher
+from . import native, researcher, trust
 from .store import Store, digest
 
 SESSION = "research-lab"
@@ -101,17 +101,6 @@ def ensure_workspace(session, workspaces, label, directory, tabs):
     return workspace, result
 
 
-def trusted(path):
-    """Whether Claude Code has accepted its trust dialog for this folder or one above it."""
-    config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home()) / ".claude.json"
-    try:
-        projects = json.loads(config.read_text()).get("projects", {})
-    except (OSError, ValueError, AttributeError):
-        return False
-    return any(isinstance(projects.get(str(folder)), dict) and projects[str(folder)].get("hasTrustDialogAccepted")
-               for folder in (path, *path.parents))
-
-
 def budget_line(store, window):
     """The approved window in one line: sessions with model and effort, allowances and the report phase."""
     sessions = ", ".join(f"{native.label(peer)} {researcher.profile(store, peer)['model']}"
@@ -154,10 +143,8 @@ def launch(args):
         raise ValueError("Give a report window a nonempty --report request, without --criterion or --report-minutes")
     if args.criterion is not None and not args.criterion.strip():
         raise ValueError("Use a nonempty stopping criterion")
-    if start_models and not trusted(project):
-        # Claude Code would wait at its trust dialog while the window's time runs.
-        raise ValueError(f"Claude Code has not trusted {project} or a folder above it. Run claude there once, "
-                         "accept the trust dialog, quit, and open the window again.")
+    if start_models:
+        trust.require(project)      # before the clock: a session at the trust dialog would waste the window
     root.mkdir(parents=True, exist_ok=True)
     session = args.session
     if not re.fullmatch(r"[a-zA-Z0-9_-]+", session):

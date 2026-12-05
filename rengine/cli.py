@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from . import __version__, dashboard, herdr, inspection, knowledge, native, researcher, skills, supervised, synthesis
+from . import __version__, dashboard, herdr, inspection, knowledge, native, researcher, skills, supervised, synthesis, trust
 from .contracts import instructions_for, role_names
 from .experiments import run_python
 from .health import doctor
@@ -89,6 +89,8 @@ def main(argv=None):
     helper.add_argument("--model", default="sonnet")
     catalog = actions.add_parser("catalog")
     catalog.add_argument("root", type=Path, nargs="?", default=default_root)
+    approve = action("trust")
+    approve.add_argument("--check", action="store_true", help="Only report whether Claude Code would ask")
     cockpit = actions.add_parser("open", help="Open the local lab at localhost:8099 and attach Herdr")
     cockpit.add_argument("--root", type=Path, default=default_root)
     cockpit.add_argument("--session", default=herdr.SESSION)
@@ -202,6 +204,12 @@ def dispatch(args):
     if verb == "new":
         create(args.project, args.problem.read_text())
         subprocess.run(["git", "init", "-q", args.project], check=True)
+        return
+    if verb == "trust":
+        project = args.project.expanduser().resolve()
+        if not (project / "project.toml").is_file() or trust.repository(project) != project:
+            raise ValueError(f"{project} is not a Research Engine project at the root of its own Git repository")
+        show({"project": str(project), "claude_code": trust.dialog(project, accept=not args.check)})
         return
     if verb == "doctor":
         checks = doctor(args.project.resolve())

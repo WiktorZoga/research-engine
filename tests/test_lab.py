@@ -28,7 +28,7 @@ class LabTest(unittest.TestCase):
 
     def cli(self, *args, success=True):
         result = subprocess.run([sys.executable, "-m", "rengine.cli", *map(str, args)],
-                                text=True, capture_output=True, timeout=10)
+                                text=True, capture_output=True, timeout=60)
         self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
         return result.stdout.strip()
 
@@ -231,14 +231,47 @@ class LabTest(unittest.TestCase):
         path.write_text(json.dumps({**json.loads(path.read_text()), "deadline": time.time() + 60}))
         self.assertEqual(summary()["campaign"]["state"], "stopped")
 
-    def test_windows_start_only_in_folders_claude_code_trusts(self):
-        from rengine import herdr
+    def test_trust_given_above_a_repository_does_not_reach_into_it(self):
+        from rengine import trust
         config = self.root / "claude-config"
         config.mkdir()
+        worktree = self.project / "runtime" / "researchers" / "verifier-3" / "worktree"
+        self.git("worktree", "add", "-q", "--detach", worktree, "HEAD")
+        (self.root / "plain").mkdir()
+        answers = lambda *folders: (config / ".claude.json").write_text(json.dumps(
+            {"projects": {str(folder): {"hasTrustDialogAccepted": True} for folder in folders}}))
         with patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(config)}):
-            self.assertFalse(herdr.trusted(self.project))
-            (config / ".claude.json").write_text(json.dumps({"projects": {str(self.root): {"hasTrustDialogAccepted": True}}}))
-            self.assertTrue(herdr.trusted(self.project))
+            self.assertFalse(trust.recorded(self.project))
+            answers(self.root)
+            self.assertTrue(trust.recorded(self.root / "plain"))
+            self.assertFalse(trust.recorded(self.project))
+            self.assertFalse(trust.recorded(worktree))
+            answers(self.project)
+            self.assertTrue(trust.recorded(self.project))
+            self.assertTrue(trust.recorded(worktree))
+            self.assertEqual(trust.repository(worktree), self.project.resolve())
+
+    def test_a_window_is_refused_at_the_trust_dialog_before_its_clock_starts(self):
+        fixture = Path(__file__).parent / "fixtures" / "claude_trust_dialog.py"
+        bin_dir = self.root / "bin"
+        bin_dir.mkdir()
+        (bin_dir / "claude").symlink_to(fixture)
+        state, keys = self.root / "accepted", self.root / "keys"
+        before = (self.store.runtime / native.BUDGET).read_text()
+        with patch.dict(os.environ, {"PATH": f"{bin_dir}:{os.environ['PATH']}", "TRUST_FIXTURE_STATE": str(state),
+                                     "TRUST_FIXTURE_KEYS": str(keys)}):
+            refused = subprocess.run([sys.executable, "-m", "rengine.cli", "open", "--root", self.root, "--project", self.project,
+                                      "--minutes", "5", "--messages", "4", "--criterion", "c", "--no-attach"],
+                                     text=True, capture_output=True, timeout=60)
+            self.assertNotEqual(refused.returncode, 0)
+            self.assertIn(f"rengine trust {self.project}", refused.stdout + refused.stderr)
+            self.assertEqual((self.store.runtime / native.BUDGET).read_text(), before)
+            self.assertFalse(keys.exists())
+            self.assertIn('"asks"', self.cli("trust", self.project, "--check"))
+            self.assertIn('"accepted"', self.cli("trust", self.project))
+            self.assertEqual(keys.read_bytes(), b"\x1b[B\r")
+            self.assertIn('"trusted"', self.cli("trust", self.project, "--check"))
+            self.cli("trust", self.root, success=False)
 
     def test_a_report_published_after_the_window_starts_its_own_report_unless_it_revises_one(self):
         report = self.root / "report.md"

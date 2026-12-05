@@ -37,6 +37,13 @@ to Main by typing into its pane:
 PROJECT` shows each session's pane. Do not message researchers or the Verifier.
 
 For a new problem, agree on the question, what counts as success and what is
-already known before `rengine new ROOT/NAME PROBLEM.md`. Do not put directions
+already known before `rengine new ROOT/NAME PROBLEM.md`. Each project is its own
+Git repository, and Claude Code asks once whether to trust it; until it has, a
+window cannot start, because its sessions would wait at that question while the
+time runs. Right after creating the project, ask the operator whether to trust
+it, then run `rengine trust ROOT/NAME`. It answers Claude Code's own dialog for
+that project once; later windows, any number of researchers and verifiers, and
+restarts need nothing more. If `rengine open` refuses a project for trust, ask
+the same way. Never trust a folder the operator did not create or approve. Do not put directions
 or expected answers into PROBLEM.md or CONTEXT.md. Set `report_language` in
 project.toml when the operator wants reports in another language.

@@ -34,10 +34,10 @@ read any failure to the user. To cap all computations together, offer to copy
 ## 3. Trust the lab folder
 
 Projects live under `~/research-projects` (or a root the user chooses).
-Claude Code asks once whether it trusts a folder, and a research window will
-not start before it has: its clock would run while a session waits at the
-dialog. Ask the user to run `claude` once in the lab root, accept the dialog
-and quit. Subfolders inherit the answer.
+Claude Code asks once whether it trusts a folder. Ask the user to run `claude`
+once in the lab root, accept the dialog and quit; plain subfolders inherit the
+answer. Each project is its own Git repository, which the lab root's answer
+does not cover, so section 4 approves each project once.
 
 ## 4. Write the problem with the user
 
@@ -64,6 +64,12 @@ project's `project.toml`, before its first table:
   Consultant, referee and Writer, as
   [Operations](../../docs/OPERATIONS.md#the-team) shows. Without it the team is
   Main, two researchers and one Verifier on one model.
+
+Finally ask the user whether Claude Code may trust the new project, and with
+their yes run `rengine trust ~/research-projects/NAME`. It answers Claude
+Code's own dialog once for the project; later windows, more researchers or
+verifiers, and restarts need nothing more. `rengine open` refuses an untrusted
+project before any clock starts.
 
 ## 5. Open the lab
 

@@ -70,9 +70,20 @@ requests and failed sends count too. `rengine open` prints the window it
 opened: each session with its model and effort, the subagent allowances and the
 report phase.
 
-A window starts only in a folder Claude Code already trusts, because the clock
-would run while a session waits at the trust dialog. Trust covers subfolders:
-run `claude` once in the lab root, accept the dialog and quit.
+A window starts only in a project Claude Code already trusts, because the clock
+would run while a session waits at the trust dialog. Claude Code asks once per
+Git repository and stores the answer for its root; the answer covers the
+project's subfolders and every researcher's and verifier's worktree, but trust
+given to the lab folder above does not reach into a project. Approve a new
+project once, after creating it:
+
+```bash
+rengine trust ~/research-projects/NAME            # answers Claude Code's own dialog
+rengine trust ~/research-projects/NAME --check    # only reports whether it would ask
+```
+
+`rengine open` runs the same check, with no model call, before the window's
+clock starts, and refuses a project Claude Code would ask about.
 
 ### The team
 
