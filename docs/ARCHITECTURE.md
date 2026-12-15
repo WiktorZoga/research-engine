@@ -17,7 +17,7 @@ session worktrees and process state live in the ignored `runtime/`.
 | `tools.py`, `literature.py`, `matlas.py`, `openalex.py`, `knowledge.py`, `bm25.py` | Literature gateway with its query policy; recorded sources |
 | `experiments.py`, `sandbox.py` | Isolated computation |
 | `synthesis.py` | Report publication |
-| `dashboard.py`, `dashboard_model.py`, `dashboard_static/` | Read-only dashboard on loopback |
+| `dashboard.py`, `dashboard_model.py`, `dashboard_activity.py`, `dashboard_static/` | Read-only dashboard on loopback |
 | `verify.py`, `lean_kit.py`, `lean_support/` | Local Lean checks and import of signed certificates |
 | `health.py` | `rengine doctor` |
 
@@ -35,7 +35,8 @@ response is the number of journal events read.
 
 | Route | Content |
 | --- | --- |
-| `/lab` | The sessions, their status, assignments and checkpoints; the window budget; each result's latest supervised verdict, reviewer and window; the windows read from published reports |
+| `/lab` | The sessions, their status, assignments and checkpoints; the window budget; each result's latest supervised verdict, reviewer and window; the windows read from published reports and the current budget |
+| `/window/latest`, `/window/{n}` | One window: each agent's task, latest act and counts; what needs attention; every recorded act. Built from the journal, so past windows read the same on any machine; live status needs Herdr and the window budget |
 | `/history` | Recent events and the public SendMessage lines |
 | `/notebook` | Reports: `title`, `body` (Markdown with TeX), `window`, `author`, `revises` |
 | `/library` | `knowledge/*.md` cards by role, and the literature sources |

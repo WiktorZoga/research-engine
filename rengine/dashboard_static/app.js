@@ -6,6 +6,7 @@ import { h, ago, clockSeconds, campaignState, stateMark, setProject, to, project
 import * as views from './views.js';
 import { labHome } from './lab.js';
 import * as reader from './reader.js';
+import { team, windowView } from './team.js';
 
 const POLL_MS = 10000;
 // Four views in the navigation. The rest opens from links in their text.
@@ -13,11 +14,11 @@ const NAV = [
   { path: 'overview', label: 'Overview', view: reader.overview },
   { path: 'reports', label: 'Reports', view: reader.reports, detail: reader.report },
   { path: 'library', label: 'Library', view: reader.library, detail: reader.source },
-  { path: 'sessions', label: 'Sessions', view: reader.sessions },
+  { path: 'sessions', label: 'Team', view: team },
 ];
 const LINKED = [
   { path: 'claims', label: 'Results', view: views.results, detail: views.claim, under: 'overview' },
-  { path: 'windows', label: 'Windows', view: views.windowsView, under: 'overview' },
+  { path: 'windows', label: 'Windows', view: views.windowsView, detail: windowView, under: 'overview' },
   { path: 'experiments', label: 'Experiments', view: views.experiments, detail: views.experiment, under: 'overview' },
   { path: 'activity', label: 'History', view: views.activity, under: 'sessions' },
 ];
@@ -56,7 +57,8 @@ async function fetchJSON(path) {
 async function detail(path) {
   const slug = projectSlug();
   const key = `${slug}:${app.labs.get(slug)?.revision}:${path}`;
-  if (path === "/library" || path.startsWith("/note/")) return fetchJSON(`/api/p/${encodeURIComponent(slug)}${path}`);
+  // The team changes between journal events, so its view is read again each time.
+  if (path.startsWith('/window/') || path === "/library" || path.startsWith("/note/")) return fetchJSON(`/api/p/${encodeURIComponent(slug)}${path}`);
   if (!app.cache.has(key)) {
     app.cache.set(key, fetchJSON(`/api/p/${encodeURIComponent(slug)}${path}`).catch((error) => { app.cache.delete(key); throw error; }));
   }
@@ -70,7 +72,9 @@ function signature() {
       [item.slug, item.revision, campaignState(item.campaign).label, item.sessions_working])]);
   }
   const lab = app.labs.get(route.slug);
-  return JSON.stringify([route.slug, lab?.revision, lab?.campaign,
+  // While a window runs, the views that say how long an agent has been quiet are redrawn each minute.
+  const minute = lab?.campaign?.state === 'running' && ['overview', 'sessions'].includes(route.section) ? Math.floor(Date.now() / 60000) : 0;
+  return JSON.stringify([route.slug, minute, lab?.revision, lab?.campaign,
     lab?.budget, lab?.researchers.map((row) => [row.name, row.session_status, row.herdr_pane, row.checkpoint])]);
 }
 

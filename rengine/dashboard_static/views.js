@@ -69,17 +69,17 @@ export function windowsView({ lab }) {
     ? h('a', { href: to(`/claims?window=${row.number}&verdict=${key}`) }, num(row.verdicts[key])) : h('span', { class: 'muted' }, '0'));
   return page(
     header('Windows', { crumbs: [['Results', to('/claims')]],
-      meta: [h('span', {}, 'Read from the windows that published reports. Verdicts are those of the latest supervised review.')] }),
+      meta: [h('span', {}, 'Open a window to see what each agent did. Verdicts are those of the latest supervised review.')] }),
     rows.length ? h('div', { class: 'table-scroll' }, h('table', { class: 'data-table' },
       h('thead', {}, h('tr', {}, h('th', {}, 'Window'), h('th', {}, 'Started'), h('th', { class: 'num' }, 'Minutes'),
         h('th', { class: 'num' }, 'Results'), VERDICTS.map(([, label]) => h('th', { class: 'num' }, label)))),
       h('tbody', {}, rows.map((row) => h('tr', {},
-        h('td', {}, h('a', { href: to(`/claims?window=${row.number}`) }, `Window ${row.number}`)),
+        h('td', {}, h('a', { href: to(`/windows/${row.number}`) }, `Window ${row.number}`)),
         h('td', {}, when(row.from)),
         h('td', { class: 'num' }, num(row.minutes)),
-        h('td', { class: 'num' }, num(row.results)),
+        h('td', { class: 'num' }, h('a', { href: to(`/claims?window=${row.number}`) }, num(row.results))),
         VERDICTS.map(([key]) => h('td', { class: 'num' }, cell(row, key))))))))
-      : empty('No windows yet', 'A window appears here once it publishes a report.'));
+      : empty('No windows yet', 'A window appears here once it starts.'));
 }
 
 const VERDICT = { pass: 'Accepted', gaps: 'Found gaps', fail: 'Rejected' };
@@ -279,7 +279,7 @@ function activityList(lab, entries) {
 
 export async function activity({ lab, detail }) {
   const history = await detail('/history');
-  return page(header('Diagnostic history', { crumbs: [['Sessions', to('/sessions')]] }),
+  return page(header('Diagnostic history', { crumbs: [['Team', to('/sessions')]] }),
     history.notices.length ? section('Shared messages', h('ul', { class: 'plain-list' }, history.notices.map((row) =>
       h('li', {}, `${row.from} → ${row.to} · ${row.text} `, when(row.at, false, { style: 'ago' }))))) : null,
     section('Events', activityList(lab, history.events)));

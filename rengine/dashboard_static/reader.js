@@ -2,8 +2,9 @@
 // Each takes { lab, id, detail } and returns a node. Technical views stay in views.js.
 import {
   statementSummary, h, prose, inline, firstParagraph, level, campaignState, stateMark,
-  when, empty, details, mono, plural, to, projectSlug, sessionMark,
+  when, empty, details, mono, plural, to, projectSlug,
 } from './ui.js';
+import { teamSummary } from './team.js';
 
 export const page = (...children) => h('div', { class: 'page' }, ...children);
 const byId = (lab) => new Map(lab.claims.map((claim) => [claim.id, claim]));
@@ -210,6 +211,7 @@ export async function overview({ lab, detail }) {
         lab.last_at ? h('span', {}, 'Last change ', when(lab.last_at, false, { style: 'ago' })) : null],
       lead: intro ? h('div', { class: 'lead' }, prose(intro, 'problem'), rest ? details('Full problem', prose(rest, 'problem')) : null) : null,
     }),
+    await teamSummary({ lab, detail }),
     lab.project.overview ? h('section', { class: 'section overview-text', 'aria-labelledby': 's-state' },
       h('div', { class: 'section-head' }, h('h2', { id: 's-state' }, 'State of research')),
       // Its own headings sit one level below the section's.
@@ -368,22 +370,4 @@ export async function source({ lab, id, params, detail }) {
       `${format.toUpperCase()}${text.truncated ? ', truncated' : ''} · `, mono((text.source_sha256 || '').slice(0, 12)))))) : null);
   if (focus) requestAnimationFrame(() => document.getElementById(`result-${focus}`)?.scrollIntoView({ block: 'start' }));
   return view;
-}
-
-// ---- sessions ------------------------------------------------------------ //
-export function sessions({ lab }) {
-  const budget = lab.budget;
-  return page(
-    header('Sessions', { meta: budget.messages == null ? null : [
-      h('span', {}, `${budget.messages_used} of ${budget.messages} messages`),
-      h('span', {}, budget.expired ? 'Research window closed' : ['Window ends ', when(budget.deadline)]),
-    ] }),
-    lab.researchers.length ? h('ol', { class: 'session-list' }, lab.researchers.map((row) => h('li', { class: 'session' },
-      h('div', { class: 'session-head' }, h('strong', { class: 'session-name', translate: 'no' }, row.name), sessionMark(row)),
-      row.assignment ? prose(row.assignment, 'small assignment') : null,
-      row.checkpoint ? details(h('span', {}, 'Latest checkpoint, ', when(row.checkpoint.at, row.checkpoint.approximate, { style: 'ago' })),
-        prose(row.checkpoint.text, 'checkpoint')) : null,
-      h('p', { class: 'small' }, mono(`herdr --session ${row.herdr_session}${row.herdr_pane ? ` pane focus ${row.herdr_pane}` : ''}`)))))
-      : empty('No sessions yet', 'Researcher sessions appear here once they have been prepared.'),
-    more(to('/activity'), 'Diagnostic history'));
 }

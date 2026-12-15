@@ -39,6 +39,7 @@ STATIC_FILE = re.compile(r"/static/([a-z][a-z0-9-]*\.(?:js|css|svg))")
 FONT = re.compile(r"/vendor/fonts/(KaTeX_[a-zA-Z0-9_-]+\.(?:woff2?|ttf))")
 CLAIM = re.compile(r"/api/claim/([a-f0-9]{64})")
 EXPERIMENT = re.compile(r"/api/experiment/([0-9]{1,6})")
+WINDOW = re.compile(r"/api/window/(latest|[0-9]{1,6})")
 SLUG = r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}"
 SCOPED = re.compile(rf"/api/p/({SLUG})(/.*)")
 # Files a report links to: figures, written evidence and experiment code, read as
@@ -147,6 +148,9 @@ def project_data(store, path, query=None, *, herdr_session=herdr.SESSION):
         return dashboard_model.history(store.snapshot())
     if path == "/api/lab":
         return dashboard_model.lab(store, store.snapshot(), herdr_session=herdr_session)
+    if match := WINDOW.fullmatch(path):
+        number = None if match[1] == "latest" else int(match[1])
+        return dashboard_model.window_detail(store, store.snapshot(), number, herdr_session=herdr_session)
     if match := CLAIM.fullmatch(path):
         state = store.snapshot()
         return dashboard_model.claim_detail(state, dashboard_model.Journal(state), match[1])

@@ -235,12 +235,12 @@ def guard(store, window_id, peer, hook_input):
                                     "text": preview, "at": at})
 
 
-def notices(state):
+def notices(state, limit=30):
     rows = (row for row in state.memory if row["category"] == "native_notice"
             and PEER.fullmatch(str(row.get("researcher"))) and PEER.fullmatch(str(row.get("recipient")))
             and safe_preview(row.get("text")))
     return [{"from": row["researcher"], "to": row["recipient"], "text": row["text"], "at": row["at"]}
-            for row in list(rows)[-30:][::-1]]
+            for row in list(rows)[-(limit or 0):][::-1]]
 
 
 def peer_name(store, peer):

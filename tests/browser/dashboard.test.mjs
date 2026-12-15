@@ -50,7 +50,7 @@ test('lab opens a project and preserves all four views on mobile', async (t) => 
   assert.equal(await page.locator('.project-row').count(), 2);
   await page.locator('.project-title', { hasText: 'Parity' }).click();
   await page.waitForURL(/p\/parity$/);
-  assert.deepEqual(await page.locator('.nav-item').allTextContents(), ['Overview', 'Reports', 'Library', 'Sessions']);
+  assert.deepEqual(await page.locator('.nav-item').allTextContents(), ['Overview', 'Reports', 'Library', 'Team']);
   await page.getByText('Parity report', { exact: true }).waitFor();
   assert.equal(await page.evaluate(() => document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth), true);
 });
@@ -70,7 +70,7 @@ test('report math links to the proof and its exact-version review', async (t) =>
   assert.match(await page.locator('main').textContent(), /Proof draft/);
 });
 
-test('Library renders project Markdown and Sessions shows live status and checkpoints', async (t) => {
+test('Library renders project Markdown and Team shows live status and checkpoints', async (t) => {
   const page = await open(t, 'p/parity');
   await page.getByRole('heading', { name: 'State of research' }).waitFor();
   await page.getByText('Every even square is divisible by').waitFor();
@@ -82,14 +82,14 @@ test('Library renders project Markdown and Sessions shows live status and checkp
   await page.getByRole('link', { name: 'Baseline results' }).click();
   await page.getByRole('heading', { name: 'Baseline results' }).waitFor();
   await page.locator('main .katex').first().waitFor();
-  await page.getByRole('link', { name: 'Sessions', exact: true }).click();
-  const roles = page.locator('.session');
+  await page.getByRole('link', { name: 'Team', exact: true }).click();
+  const roles = page.locator('.agent');
   await roles.first().waitFor();
   assert.equal(await roles.count(), 4);
-  const row = roles.filter({ hasText: 'researcher-1' });
+  const row = roles.filter({ hasText: 'Check the even square identity.' });
   await row.getByText('Closed', { exact: true }).waitFor();
   await row.getByText('Check the even square identity.').waitFor();
-  await row.getByText('Latest checkpoint', { exact: false }).click();
+  await row.getByText('Checkpoint,', { exact: false }).click();
   await row.getByText('The argument handles negative integers.').waitFor();
   await row.getByText('herdr --session research-lab').waitFor();
   await page.getByRole('link', { name: 'Diagnostic history' }).click();
@@ -108,6 +108,15 @@ test('Results filter by latest verdict and window, and Windows counts them', asy
   await page.locator('.data-table tbody tr').first().waitFor();
   assert.equal(await page.locator('.data-table tbody tr').count(), 1);
   await page.getByRole('link', { name: 'Window 1' }).click();
+  await page.waitForURL(/windows\/1/);
+  await page.locator('.agent').first().waitFor();
+  const acts = page.locator('.timeline .act');
+  const outcomes = await acts.count();
+  await page.locator('.chip', { hasText: 'Everything' }).click();
+  await page.waitForURL(/show=all/);
+  await page.locator('.chip[aria-current="true"]', { hasText: 'Everything' }).waitFor();
+  assert.ok(await acts.count() > outcomes);
+  await page.getByRole('link', { name: 'Results of this window' }).click();
   await page.waitForURL(/claims\?window=1/);
   await page.locator('.chip[aria-current="true"]', { hasText: 'Window 1' }).waitFor();
   assert.equal(await page.locator('.result-line').count(), 1);

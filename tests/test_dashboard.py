@@ -67,7 +67,7 @@ class DashboardTest(unittest.TestCase):
             create(project, "Fixture")
             with serving(Store(project), project) as url:
                 for path in ("/static/app.js", "/static/views.js", "/static/ui.js", "/static/lab.js",
-                             "/static/reader.js", "/static/style.css"):
+                             "/static/reader.js", "/static/team.js", "/static/style.css"):
                     self.assertEqual(status_of(url + path), 200, path)
                 for path in ("/static/../dashboard.py", "/static/%2e%2e/dashboard.py", "/static/index.html",
                              "/static/missing.js", "/vendor/type/../../etc/passwd", "/api/claim/zz",
@@ -161,6 +161,54 @@ class ResultFilterTest(unittest.TestCase):
             self.assertEqual(window["results"], 1)
             self.assertEqual(window["verdicts"], {"pass": 1, "gaps": 0, "fail": 0, "none": 0})
 
+    def test_a_window_shows_each_agent_and_what_needs_attention(self):
+        import subprocess
+        import sys
+        from rengine import native, researcher
+        with tempfile.TemporaryDirectory() as directory:
+            subprocess.run([sys.executable, "-m", "tests.browser.fixture", directory], check=True,
+                           cwd=Path(__file__).resolve().parents[1])
+            store = Store(Path(directory) / "parity")
+            budget = native.budget(store)
+            rows = [{"agent": "claude", "terminal_title_stripped": native.peer_name(store, peer),
+                     "agent_status": status, "pane_id": "w1:p1"}
+                    for peer, status in (("main", "blocked"), ("researcher-1", "working"))]
+
+            def read(number=None, after=60):
+                state = store.snapshot()
+                return dashboard_model.activity.window_detail(
+                    store, state, dashboard_model.Journal(state), dashboard_model.knowledge.notebook(state)["reports"],
+                    number, agents=rows, herdr_session="research-lab", now=budget["started"] + after)
+            data = read()
+            self.assertTrue(data["window"]["open"])
+            agents = {row["name"]: row for row in data["agents"]}
+            self.assertEqual(list(agents), ["main", "researcher-1", "researcher-2", "verifier"])
+            self.assertEqual(agents["researcher-1"]["counts"]["results"], 1)
+            self.assertEqual(agents["researcher-1"]["task"]["text"], "Check the even square identity.")
+            self.assertEqual(agents["verifier"]["last"]["verdict"], "pass")
+            self.assertEqual(data["attention"], [{"kind": "blocked", "agent": "main"}])
+            self.assertEqual(data["waiting"], [])
+            self.assertIsNone(read(9))
+
+            # Quiet for longer than the limit, with most messages used.
+            path = store.runtime / native.BUDGET
+            path.write_text(json.dumps({**budget, "deadline": budget["started"] + 7200,
+                                        "calls": [{"peer": "main", "at": budget["started"]}] * 4}))
+            kinds = [row["kind"] for row in read(after=3600)["attention"]]
+            self.assertEqual(kinds, ["blocked", "quiet", "messages"])
+
+            # Another machine has the journal but neither the budget nor the sessions.
+            path.unlink()
+            elsewhere = read()
+            self.assertEqual((elsewhere["window"]["open"], elsewhere["messages"]), (False, None))
+            self.assertEqual({row["name"] for row in elsewhere["agents"]}, {"main", "researcher-1", "verifier"})
+
+    def test_a_window_without_a_report_is_listed_and_flagged(self):
+        spans = dashboard_model.activity.windows(None, [], {"started": 10, "deadline": 70}, now=100)
+        self.assertEqual(spans, [{"from": 10, "to": 70, "reported": False, "open": False, "number": 1}])
+        flags = dashboard_model.activity.attention(spans[0], [], ["claim"], {}, None, 100)
+        self.assertEqual(flags, [{"kind": "report"}, {"kind": "reviews", "count": 1}])
+
     def test_overlapping_report_windows_merge(self):
         state = type("State", (), {})()
         reports = [{"window": {"from": 10, "to": 50}}, {"window": {"from": 10, "to": 70}},
@@ -172,6 +220,8 @@ class ResultFilterTest(unittest.TestCase):
             spans = dashboard_model.windows(state)
         finally:
             dashboard_model.knowledge.notebook = original
-        self.assertEqual(spans, [{"from": 10, "to": 90, "number": 1}, {"from": 200, "to": 260, "number": 2}])
-        self.assertEqual(dashboard_model.window_of(spans, 230), 2)
-        self.assertIsNone(dashboard_model.window_of(spans, 150))
+        self.assertEqual(spans, [
+            {"from": 10, "to": 90, "reported": True, "open": False, "number": 1},
+            {"from": 200, "to": 260, "reported": True, "open": False, "number": 2}])
+        self.assertEqual(dashboard_model.activity.window_of(spans, 230), 2)
+        self.assertIsNone(dashboard_model.activity.window_of(spans, 150))

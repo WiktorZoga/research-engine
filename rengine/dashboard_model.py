@@ -5,7 +5,7 @@ writes to the project. Times come from the journal: an event without its own
 timestamp inherits the previous one and is marked approximate.
 """
 from collections import Counter
-from . import herdr, native, inspection, knowledge, supervised
+from . import dashboard_activity as activity, herdr, native, inspection, knowledge, supervised
 
 REVIEW_KINDS = {"verifier", "reviewer"}
 FORMAL_KINDS = {"lean", "certificate", "formal_proposal", "formal_draft"}
@@ -89,34 +89,8 @@ def review_row(event, when=None):
             **actor(event), **(when or {})}
 
 
-def windows(state):
-    """Research windows, read from the windows that published reports record.
-
-    Reports of one window share its start; the window ends at its last report.
-    """
-    spans = {}
-    for report in knowledge.notebook(state)["reports"]:
-        span = report.get("window") or {}
-        start, end = span.get("from"), span.get("to")
-        if isinstance(start, (int, float)) and isinstance(end, (int, float)) and end > start:
-            spans[start] = max(spans.get(start, end), end)
-    rows = []
-    for start, end in sorted(spans.items()):
-        if rows and start < rows[-1]["to"]:
-            rows[-1]["to"] = max(rows[-1]["to"], end)
-        else:
-            rows.append({"from": start, "to": end})
-    for number, row in enumerate(rows, 1):
-        row["number"] = number
-    return rows
-
-
-def window_of(spans, at):
-    if at is None:
-        return None
-    return next((row["number"] for row in spans if row["from"] <= at <= row["to"]), None)
-
-
+def windows(state, budget=None):
+    return activity.windows(state, knowledge.notebook(state)["reports"], budget)
 
 
 def claim_rows(state, journal, spans=None):
@@ -144,7 +118,7 @@ def claim_rows(state, journal, spans=None):
                                                        "family")} for review in reviews],
             "supervised": [item["review"]["verdict"] for item in row.get("supervised_reviews", [])],
             "verdict": supervised.combined(latest), "reviewers": latest,
-            "window": window_of(spans, meta.get("at")),
+            "window": activity.window_of(spans, meta.get("at")),
             "experiments": len(row["experiments"]),
             "formal": [item["kind"] for item in row["formal_evidence"]],
             "refutation": (row["refutation"] or {}).get("reason"),
@@ -222,7 +196,7 @@ def overview_text(store):
 def lab(store, state, *, agent_rows=None, herdr_session=herdr.SESSION):
     session = inspection.activity(store, state, agent_rows=agent_rows, herdr_session=herdr_session)
     journal = Journal(state)
-    spans = windows(state)
+    spans = windows(state, native.budget(store))
     claims = claim_rows(state, journal, spans)
     return {"revision": len(state.events), "project": {"name": store.root.name,
             "problem": (store.root / "PROBLEM.md").read_text()[:20000],
@@ -242,6 +216,11 @@ def window_row(span, claims):
     verdicts = Counter(claim["verdict"] or "none" for claim in mine)
     return {**span, "minutes": round((span["to"] - span["from"]) / 60), "results": len(mine),
             "verdicts": {key: verdicts.get(key, 0) for key in ("pass", "gaps", "fail", "none")}}
+
+
+def window_detail(store, state, number=None, *, agent_rows=None, herdr_session=herdr.SESSION):
+    return activity.window_detail(store, state, Journal(state), knowledge.notebook(state)["reports"], number,
+                                  agents=agent_rows, herdr_session=herdr_session)
 
 
 def history(state):
