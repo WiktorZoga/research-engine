@@ -605,3 +605,19 @@ input[type="search"] { width: 220px; }
 .reading a.file-link::after { content: "↗"; font-size: 0.75em; margin-left: 2px; color: var(--ink-3); }
 .reading pre { font-size: 0.8125rem; line-height: 1.45; overflow-x: auto; }
 .reading li > ul, .reading li > ol { margin: 0.4em 0; }
+
+/* Result filters and the window table. */
+.filters { display: grid; gap: 8px; margin-bottom: 16px; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: baseline; gap: 6px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px;
+  font-size: 0.8125rem; color: var(--ink-2); text-decoration: none; }
+.chip:hover { border-color: var(--ink-3); }
+.chip[aria-current="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.chip-count { font-variant-numeric: tabular-nums; opacity: 0.75; }
+.result-reviewer { color: var(--ink-3); }
+.attention { color: var(--ink-2); margin: 0 0 8px; }
+.table-scroll { overflow-x: auto; }
+.data-table { border-collapse: collapse; width: 100%; font-size: 0.875rem; }
+.data-table th, .data-table td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.data-table th { font-weight: 600; color: var(--ink-2); }
+.data-table .num { text-align: right; font-variant-numeric: tabular-nums; }

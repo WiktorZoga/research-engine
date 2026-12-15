@@ -35,7 +35,7 @@ response is the number of journal events read.
 
 | Route | Content |
 | --- | --- |
-| `/lab` | The sessions, their status, assignments and checkpoints; the window budget |
+| `/lab` | The sessions, their status, assignments and checkpoints; the window budget; each result's latest supervised verdict, reviewer and window; the windows read from published reports |
 | `/history` | Recent events and the public SendMessage lines |
 | `/notebook` | Reports: `title`, `body` (Markdown with TeX), `window`, `author`, `revises` |
 | `/library` | `knowledge/*.md` cards by role, and the literature sources |

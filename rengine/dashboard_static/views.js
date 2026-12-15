@@ -1,6 +1,7 @@
 // Detail and diagnostic views reached from the four main views.
 import { h, prose, inline, level, tier, ladder, statusTag, flags, chains, roleName, MEMORY,
   humanize, when, claimRef, empty, details, code, mono, plural, RUNGS, LEVELS, to, statementSummary,
+  num,
 } from './ui.js';
 import { page, header, section, resultLine, linkify } from './reader.js';
 
@@ -8,10 +9,72 @@ const byNumber = (lab) => new Map(lab.claims.map((claim) => [claim.number, claim
 const byId = (lab) => new Map(lab.claims.map((claim) => [claim.id, claim]));
 const who = (item) => item.researcher || item.lane || 'Operator';
 
-export function results({ lab }) {
-  return page(header('Results'), lab.claims.length
-    ? h('ol', { class: 'result-lines' }, lab.claims.slice().reverse().map(resultLine))
-    : empty('No results yet', 'Submitted proofs appear here.'));
+// Results by the verdict of their latest supervised review, and by window.
+export const VERDICTS = [
+  ['pass', 'Accepted'], ['gaps', 'Gaps'], ['fail', 'Rejected'], ['none', 'Not reviewed'],
+];
+const verdictOf = (claim) => claim.verdict || 'none';
+const windows = (lab) => lab.windows || [];
+const day = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+export const windowLabel = (row) => `Window ${row.number} · ${day.format(new Date(row.from * 1000))}`;
+
+function filterLink(label, count, href, active) {
+  return h('a', { class: 'chip', href, 'aria-current': active ? 'true' : null },
+    label, h('span', { class: 'chip-count' }, num(count)));
+}
+
+export function results({ lab, params }) {
+  if (!lab.claims.length) return page(header('Results'), empty('No results yet', 'Submitted proofs appear here.'));
+  const verdict = params?.get('verdict') || '';
+  const windowNumber = Number(params?.get('window')) || null;
+  const query = (next) => {
+    const search = new URLSearchParams();
+    const merged = { verdict, window: windowNumber || '', ...next };
+    for (const [key, value] of Object.entries(merged)) if (value) search.set(key, value);
+    const text = search.toString();
+    return to(`/claims${text ? `?${text}` : ''}`);
+  };
+  const inWindow = lab.claims.filter((claim) => !windowNumber || claim.window === windowNumber);
+  const shown = inWindow.filter((claim) => !verdict || verdictOf(claim) === verdict);
+  const span = windows(lab).find((row) => row.number === windowNumber);
+  const filters = h('div', { class: 'filters' },
+    h('nav', { class: 'chip-row', 'aria-label': 'Filter by latest review' },
+      filterLink('All', inWindow.length, query({ verdict: '' }), !verdict),
+      VERDICTS.map(([key, label]) => filterLink(label, inWindow.filter((claim) => verdictOf(claim) === key).length,
+        query({ verdict: key }), verdict === key))),
+    windows(lab).length ? h('nav', { class: 'chip-row', 'aria-label': 'Filter by window' },
+      filterLink('All windows', lab.claims.filter((claim) => !verdict || verdictOf(claim) === verdict).length, query({ window: '' }), !windowNumber),
+      windows(lab).map((row) => filterLink(windowLabel(row),
+        lab.claims.filter((claim) => claim.window === row.number && (!verdict || verdictOf(claim) === verdict)).length,
+        query({ window: String(row.number) }), row.number === windowNumber))) : null);
+  return page(
+    header('Results', {
+      meta: [h('span', {}, 'Filtered by the verdict of the latest supervised review'),
+        span ? h('span', {}, `${windowLabel(span)}, ${plural(span.minutes, 'minute')}`) : null],
+    }),
+    filters,
+    shown.length
+      ? h('ol', { class: 'result-lines' }, shown.slice().reverse().map(resultLine))
+      : empty('No results match', 'Choose another verdict or window.'));
+}
+
+export function windowsView({ lab }) {
+  const rows = windows(lab).slice().reverse();
+  const cell = (row, key) => (row.verdicts[key]
+    ? h('a', { href: to(`/claims?window=${row.number}&verdict=${key}`) }, num(row.verdicts[key])) : h('span', { class: 'muted' }, '0'));
+  return page(
+    header('Windows', { crumbs: [['Results', to('/claims')]],
+      meta: [h('span', {}, 'Read from the windows that published reports. Verdicts are those of the latest supervised review.')] }),
+    rows.length ? h('div', { class: 'table-scroll' }, h('table', { class: 'data-table' },
+      h('thead', {}, h('tr', {}, h('th', {}, 'Window'), h('th', {}, 'Started'), h('th', { class: 'num' }, 'Minutes'),
+        h('th', { class: 'num' }, 'Results'), VERDICTS.map(([, label]) => h('th', { class: 'num' }, label)))),
+      h('tbody', {}, rows.map((row) => h('tr', {},
+        h('td', {}, h('a', { href: to(`/claims?window=${row.number}`) }, `Window ${row.number}`)),
+        h('td', {}, when(row.from)),
+        h('td', { class: 'num' }, num(row.minutes)),
+        h('td', { class: 'num' }, num(row.results)),
+        VERDICTS.map(([key]) => h('td', { class: 'num' }, cell(row, key))))))))
+      : empty('No windows yet', 'A window appears here once it publishes a report.'));
 }
 
 const VERDICT = { pass: 'Accepted', gaps: 'Found gaps', fail: 'Rejected' };
