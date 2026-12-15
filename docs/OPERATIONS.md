@@ -128,7 +128,7 @@ calls = 2
 name = "Codex"
 command = ["codex", "exec", "--ignore-user-config", "--skip-git-repo-check", "--ephemeral",
            "-c", 'default_permissions="packet"',
-           "-c", 'permissions.packet.filesystem={":minimal"="read",":workspace_roots"={"."="read"}}',
+           "-c", 'permissions.packet.filesystem={":minimal"="read","~/.local/bin"="read","~/.codex/packages"="read",":workspace_roots"={"."="read"}}',
            "-o", "{output}", "-"]
 calls = 6              # per window
 timeout_minutes = 20
@@ -146,8 +146,10 @@ Gemini CLI. `rengine review PROJECT cross CLAIM` exports that exact version to
 an empty directory, sends the agent the review procedure on standard input and
 records its reply, which must start with `# Pass`, `# Gaps` or `# Fail`, as a
 supervised review under `name`. The engine does not confine the agent, so its
-own permissions must: the Codex profile above reads the packet's directory and
-system files but not the project, where the Verifier's verdict is. Codex's
+own permissions must: the Codex profile above reads the packet's directory,
+system files and Codex's own installation (adjust those two paths if
+`command -v codex` is elsewhere; without them Codex does not start), but not the
+project, where the Verifier's verdict is. Codex's
 `--sandbox read-only` is not enough, because it can read every file. Check a
 profile without a model with `codex sandbox -c … -- ls PROJECT`.
 
