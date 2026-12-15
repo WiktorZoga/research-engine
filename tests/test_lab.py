@@ -103,7 +103,6 @@ class LabTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "inside its workspace"):
                 researcher.experiment(self.store, "researcher-2", path, seed=7, scope="Multiply", method="exact", own_worktree=True)
 
-    @unittest.skipUnless(shutil.which("timeout"), "sessions need GNU timeout, which macOS lacks")
     def test_main_receives_criterion_and_stop_terminates_only_the_window(self):
         fixture = self.root / "claude"
         fixture.write_text(f"#!{sys.executable}\n"
@@ -142,6 +141,19 @@ class LabTest(unittest.TestCase):
         self.assertIn("Agent(scientific-writer)", allow)
         self.assertNotIn("Agent", native.settings(self.store, "researcher-1", window["id"])["permissions"]["allow"])
         self.assertFalse(researcher.active(self.store, "main"), error)
+
+    def test_a_session_ends_at_the_deadline_even_without_a_timeout_command(self):
+        fixture = self.root / "claude"
+        fixture.write_text(f"#!{sys.executable}\nimport time\ntime.sleep(30)\n")
+        fixture.chmod(0o755)
+        window = native.budget(self.store)
+        window["deadline"] = time.time() + 2
+        with patch("rengine.native.require_subscription"), patch("rengine.native.budget", return_value=window), \
+                patch("rengine.native.launch_argv", return_value=[str(fixture)]), \
+                patch("rengine.native.shutil.which", return_value=None):
+            began = time.monotonic()
+            self.assertNotEqual(native.session(self.store, "main", window["id"]), 0)
+        self.assertLess(time.monotonic() - began, 9)
 
     def test_the_report_phase_stops_new_research_questions(self):
         self.assertEqual([native.report_reserve(minutes) for minutes in (5, 60, 240)], [75, 900, 1200])

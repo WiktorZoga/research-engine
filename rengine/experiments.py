@@ -1,11 +1,12 @@
 import hashlib
 import os
 import shutil
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
 
-from .sandbox import capture, command
+from .sandbox import MACOS, capture, command
 
 
 def run_python(store, target, script, *, seed, scope, method, supports=False):
@@ -31,14 +32,17 @@ def run_agent_python(source, *, seed, scope, method, stop):
         raise ValueError("Expected a script up to 16000 bytes, a scope, and an unsigned 32-bit seed")
     systemd = shutil.which("systemd-run")
     prlimit = shutil.which("prlimit")
-    if not systemd or not prlimit:
+    if not MACOS and (not systemd or not prlimit):
         raise ValueError("Autonomous compute requires systemd-run and prlimit")
     # Use one task group's hard limits, including descendants. The host can add
     # a shared limit to the slice to bound independently supervised projects.
     limits = {"memory_bytes": 512 * 1024**2, "seconds": 30, "tasks": 16,
               "cpu_percent": 100, "file_bytes": 1024**2}
-    argv = [prlimit, f"--fsize={limits['file_bytes']}", "--core=0", "--",
-            "/usr/bin/python3", "-I", "-u", "-c",
+    if MACOS:  # seatbelt allows one process and no writes; capture watches its memory
+        limits |= {"tasks": 1, "file_bytes": 0}
+    prefix = [] if MACOS else [prlimit, f"--fsize={limits['file_bytes']}", "--core=0", "--"]
+    argv = [*prefix, os.path.realpath(sys._base_executable) if MACOS else "/usr/bin/python3",
+            "-I", "-u", "-c",
             "import runpy, sys; print(sys.version); sys.argv = sys.argv[1:]; "
             "runpy.run_path(sys.argv[0], run_name='__main__')",
             "/work/experiment.py", str(seed)]
@@ -46,7 +50,7 @@ def run_agent_python(source, *, seed, scope, method, stop):
         work = Path(directory)
         (work / "experiment.py").write_text(source)
         jail = command(work, argv)
-        isolated = [systemd, "--user", "--scope", "--quiet", "--collect",
+        isolated = jail if MACOS else [systemd, "--user", "--scope", "--quiet", "--collect",
                     "--slice=rengine-compute.slice",
                     "-p", f"MemoryMax={limits['memory_bytes']}", "-p", "MemorySwapMax=0",
                     "-p", f"CPUQuota={limits['cpu_percent']}%", "-p", f"TasksMax={limits['tasks']}",
@@ -58,6 +62,7 @@ def run_agent_python(source, *, seed, scope, method, stop):
             return len(output) >= 16384
 
         outcome = capture(isolated, limits["seconds"], stop, collect,
+                          memory=limits["memory_bytes"] if MACOS else None,
                           environment={key: os.environ[key]
                                        for key in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")
                                        if key in os.environ})
@@ -66,4 +71,4 @@ def run_agent_python(source, *, seed, scope, method, stop):
             "source_sha256": hashlib.sha256(source.encode()).hexdigest(),
             "stdout": output.decode(errors="replace"),
             "stdout_sha256": hashlib.sha256(output).hexdigest(),
-            "command": argv[1:]}
+            "command": argv if MACOS else argv[1:]}

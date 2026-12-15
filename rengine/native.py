@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -376,14 +377,20 @@ def session(store, peer, window_id):
         seconds = math.floor(window["deadline"] - time.time())
         if seconds < 1:
             raise ValueError("The approved research window has ended")
-        with subprocess.Popen(["timeout", "--foreground", "-k", "5s", f"{seconds}s", *argv], cwd=cwd) as process:
+        # macOS has no timeout command; there this loop alone keeps the deadline.
+        timer = ["timeout", "--foreground", "-k", "5s", f"{seconds}s"] if shutil.which("timeout") else []
+        with subprocess.Popen([*timer, *argv], cwd=cwd) as process:
             while True:
                 try:
                     return process.wait(timeout=1)
                 except subprocess.TimeoutExpired:
-                    if budget(store).get("stopped"):
+                    if budget(store).get("stopped") or time.time() >= window["deadline"]:
                         process.terminate()
-                        return process.wait()
+                        try:
+                            return process.wait(timeout=5)
+                        except subprocess.TimeoutExpired:
+                            process.kill()
+                            return process.wait()
 
 
 def launch_argv(store, peer, window):

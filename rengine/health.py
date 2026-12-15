@@ -4,7 +4,7 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 
-from .sandbox import command
+from .sandbox import MACOS, command
 
 
 def doctor(root):
@@ -18,7 +18,9 @@ def doctor(root):
                 "detail": probe.stderr.decode(errors="replace").strip()[:1000]}
         except (OSError, RuntimeError, subprocess.SubprocessError) as error:
             checks["network_isolated_sandbox"] = {"ok": False, "detail": str(error)}
-    if shutil.which("systemd-run"):
+    if MACOS:
+        checks["user_scope"] = {"ok": True, "detail": "macOS: one process, its memory watched by the engine"}
+    elif shutil.which("systemd-run"):
         try:
             probe = subprocess.run(["systemd-run", "--user", "--scope", "--quiet", "--collect",
                                     "--", "/usr/bin/true"], capture_output=True, timeout=5)

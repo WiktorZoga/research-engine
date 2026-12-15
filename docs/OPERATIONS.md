@@ -34,6 +34,16 @@ The dashboard keeps running the code it started with. After updating
 Research Engine, stop it with Ctrl-C in the Dashboard tab and run `rengine open`
 again.
 
+## On a Mac
+
+A window also runs on macOS, with Herdr, Claude Code and `rengine` on the PATH.
+There `sandbox-exec` confines each computation instead of bubblewrap: one
+process, no network, no writes, no files outside the system and its script. The
+engine stops it after 30 seconds or when it passes 512 MB, which it measures
+several times a second, so a short overshoot is possible. `rengine doctor`
+checks the sandbox. PDF reading needs `pdftotext` (`brew install poppler`).
+Lean certification still needs the separate Linux verifier.
+
 ## A first project
 
 The [research-setup](../skills/research-setup/SKILL.md) skill walks an agent

@@ -42,7 +42,7 @@ class UpstreamTest(unittest.TestCase):
             def is_file(self):
                 return True
 
-        def emit(_command, _timeout, _stop, report):
+        def emit(_command, _timeout, _stop, report, **_):
             report(b"Primary source text")
             return "ok"
 

@@ -10,11 +10,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from html.parser import HTMLParser
 import re
+import shutil
 import time
 from urllib.parse import urlencode
 from xml.etree import ElementTree
 
-from .sandbox import capture, command
+from .sandbox import MACOS, capture, command
 from .store import atomic, encode
 
 ATOM = "{http://www.w3.org/2005/Atom}"
@@ -203,7 +204,7 @@ def article(identifier, stop):
             "truncated": len(text) > 100_000, "sections": sections}
 
 def article_pdf(identifier, stop):
-    converter = Path("/usr/bin/pdftotext")
+    converter = Path(MACOS and shutil.which("pdftotext") or "/usr/bin/pdftotext").resolve()
     if not converter.is_file():
         raise Unavailable("Sandboxed PDF extraction requires /usr/bin/pdftotext (poppler-utils)")
     identifier = versioned(identifier, stop)
@@ -220,9 +221,10 @@ def article_pdf(identifier, stop):
     with TemporaryDirectory(prefix="rengine-arxiv-pdf-") as directory:
         work = Path(directory)
         (work / "source.pdf").write_bytes(data)
-        argv = ["/usr/bin/prlimit", "--as=536870912", "--cpu=12", "--fsize=1048576", "--core=0",
-                "--", str(converter), "-enc", "UTF-8", "-layout", "/work/source.pdf", "-"]
-        outcome = capture(command(work, argv), 15, stop, collect)
+        limits = [] if MACOS else ["/usr/bin/prlimit", "--as=536870912", "--cpu=12", "--fsize=1048576",
+                                   "--core=0", "--"]
+        argv = [*limits, str(converter), "-enc", "UTF-8", "-layout", "/work/source.pdf", "-"]
+        outcome = capture(command(work, argv), 15, stop, collect, memory=536870912 if MACOS else None)
     if outcome not in {"ok", "signal"} or not output.strip():
         raise Unavailable("PDF text extraction failed or yielded no text in the network-isolated sandbox")
     return {"id": identifier, "url": f"https://arxiv.org{path}", "format": "pdf",
