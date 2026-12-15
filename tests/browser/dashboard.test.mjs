@@ -121,3 +121,29 @@ test('Results filter by latest verdict and window, and Windows counts them', asy
   await page.locator('.chip[aria-current="true"]', { hasText: 'Window 1' }).waitFor();
   assert.equal(await page.locator('.result-line').count(), 1);
 });
+
+test('Dependencies show what rests on a result and who reviewed it', async (t) => {
+  const page = await open(t);
+  // The fixture has one result; two more are built on it here, one on top of the other.
+  await page.route('**/api/p/parity/lab', async (route) => {
+    const response = await route.fetch();
+    const lab = await response.json();
+    const [base] = lab.claims;
+    const id = (letter) => letter.repeat(64);
+    lab.claims = [{ ...base, dependents: [id('b')] },
+      { ...base, id: id('b'), number: 2, deps: [base.id], dependents: [id('c')], verdict: 'gaps' },
+      { ...base, id: id('c'), number: 3, deps: [id('b')], dependents: [], verdict: null, reviewers: {} },
+      { ...base, id: id('d'), number: 4, deps: [], dependents: [] }];
+    await route.fulfill({ response, json: lab });
+  });
+  await page.goto(`${base}/#/p/parity/graph`);
+  await page.locator('.dep-node').first().waitFor();
+  assert.equal(await page.locator('.dep-node').count(), 3);
+  assert.equal(await page.locator('.dep-edge').count(), 2);
+  assert.deepEqual(await page.locator('.keystones tbody .num').allTextContents(), ['2', '1']);
+  await page.locator('.dep-node[data-result="1"]').click();
+  await page.waitForURL(/graph\?focus=1/);
+  await page.getByText('2 results built on it need a new proof').waitFor();
+  await page.getByRole('link', { name: 'Read the statement and proof' }).click();
+  await page.waitForURL(/claims\/1/);
+});

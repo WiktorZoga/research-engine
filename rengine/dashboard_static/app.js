@@ -7,6 +7,7 @@ import * as views from './views.js';
 import { labHome } from './lab.js';
 import * as reader from './reader.js';
 import { team, windowView } from './team.js';
+import { graph } from './graph.js';
 
 const POLL_MS = 10000;
 // Four views in the navigation. The rest opens from links in their text.
@@ -19,6 +20,7 @@ const NAV = [
 const LINKED = [
   { path: 'claims', label: 'Results', view: views.results, detail: views.claim, under: 'overview' },
   { path: 'windows', label: 'Windows', view: views.windowsView, detail: windowView, under: 'overview' },
+  { path: 'graph', label: 'Dependencies', view: graph, under: 'overview' },
   { path: 'experiments', label: 'Experiments', view: views.experiments, detail: views.experiment, under: 'overview' },
   { path: 'activity', label: 'History', view: views.activity, under: 'sessions' },
 ];

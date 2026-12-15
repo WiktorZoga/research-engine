@@ -643,3 +643,25 @@ input[type="search"] { width: 220px; }
   .now-team li { grid-template-columns: 1fr auto; }
   .now-what { grid-column: 1 / -1; }
 }
+
+/* The dependency graph. Verdicts carry a mark as well as a colour. */
+.dep-pass { --dep: var(--reviewed); --dep-text: var(--reviewed-text); }
+.dep-gaps { --dep: var(--open); --dep-text: var(--open-text); }
+.dep-fail { --dep: var(--rejected); --dep-text: var(--rejected-text); }
+.dep-none { --dep: var(--line-strong); --dep-text: var(--ink-3); }
+.dep-legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 16px; }
+.dep-key > span { color: var(--dep-text); font-weight: 600; }
+.dep-scroll { overflow-x: auto; padding: 4px 0 28px; }
+.dep-scroll svg { display: block; }
+.dep-edge { fill: none; stroke: var(--graph-ink); stroke-width: 1.2; opacity: 0.55; }
+.dep-node rect { fill: var(--surface); stroke: var(--dep); stroke-width: 1.5; }
+.dep-node text { font-size: 12.5px; fill: var(--ink); font-variant-numeric: tabular-nums; }
+.dep-node .dep-mark { fill: var(--dep-text); font-weight: 700; }
+.dep-node:hover rect { fill: var(--hover); }
+.dep-node:focus-visible { outline: none; }
+.dep-node:focus-visible rect { stroke: var(--focus); stroke-width: 3; }
+.dep-node.is-focus rect { stroke-width: 3; }
+.dep-node.is-dim { opacity: 0.28; }
+.dep-edge.is-dim { opacity: 0.1; }
+.dep-focus p { margin: 4px 0; }
+.keystones td:first-child, .keystones td:last-child { white-space: nowrap; }

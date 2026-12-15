@@ -67,7 +67,7 @@ class DashboardTest(unittest.TestCase):
             create(project, "Fixture")
             with serving(Store(project), project) as url:
                 for path in ("/static/app.js", "/static/views.js", "/static/ui.js", "/static/lab.js",
-                             "/static/reader.js", "/static/team.js", "/static/style.css"):
+                             "/static/reader.js", "/static/team.js", "/static/graph.js", "/static/style.css"):
                     self.assertEqual(status_of(url + path), 200, path)
                 for path in ("/static/../dashboard.py", "/static/%2e%2e/dashboard.py", "/static/index.html",
                              "/static/missing.js", "/vendor/type/../../etc/passwd", "/api/claim/zz",

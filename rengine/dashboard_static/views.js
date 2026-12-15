@@ -55,7 +55,8 @@ export function results({ lab, params }) {
   return page(
     header('Results', {
       meta: [h('span', {}, 'Filtered by the newest verdict of each reviewer: Gaps or Rejected if any reviewer says so'),
-        span ? h('span', {}, `${windowLabel(span)}, ${plural(span.minutes, 'minute')}`) : null],
+        span ? h('span', {}, `${windowLabel(span)}, ${plural(span.minutes, 'minute')}`) : null,
+        h('a', { href: to('/graph') }, 'What rests on what')],
     }),
     filters,
     shown.length
@@ -156,6 +157,7 @@ export async function claim({ lab, id, detail }) {
         ? h('div', { class: 'flag-row' }, flags(data)) : null,
       ladderKey(data.status)),
     h('div', { class: 'rail-block' }, h('p', { class: 'rail-label' }, 'Dependencies'),
+      data.deps.length || data.dependents.length ? h('p', { class: 'small' }, h('a', { href: to(`/graph?focus=${data.number}`) }, 'Show in the graph')) : null,
       data.deps.length ? h('ul', { class: 'ref-list' }, data.deps.map((key) => h('li', {}, claimRef(ids.get(key), { statement: true })))) : null,
       data.dependents.length ? h('p', { class: 'small' }, 'Used by ', data.dependents.map((key, index) => [index ? ', ' : '', claimRef(ids.get(key))])) : null,
       !data.deps.length && !data.dependents.length ? h('p', { class: 'muted small' }, 'No linked proofs.') : null),

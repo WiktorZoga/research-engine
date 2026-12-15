@@ -225,7 +225,7 @@ export async function overview({ lab, detail }) {
     results.length ? section('Results', attention(lab), h('ol', { class: 'result-lines' }, results.slice(0, 8).map(resultLine)),
       results.length > 8 ? more(to('/claims'), `All ${results.length} results`) : null) : null,
     h('p', { class: 'technical small muted' },
-      [['All results', '/claims'], ['Windows', '/windows'], ['Experiments', '/experiments'], ['History', '/activity']]
+      [['All results', '/claims'], ['Dependencies', '/graph'], ['Windows', '/windows'], ['Experiments', '/experiments'], ['History', '/activity']]
         .map(([label, path]) => h('a', { href: to(path) }, label))));
 }
 
