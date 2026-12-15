@@ -62,9 +62,10 @@ SUBAGENTS = {"writer": ("main", 2), "consultant": ("main", 2), "referee": ("veri
 def team(config):
     """The research team from project.toml: sizes, model and effort per role, optional subagents."""
     raw = config.get("team", {})
-    if not isinstance(raw, dict) or raw.keys() - {"researchers", "verifiers", *ROLES, *SUBAGENTS}:
+    if (not isinstance(raw, dict)
+            or raw.keys() - {"researchers", "verifiers", *ROLES, *SUBAGENTS, "cross_reviewer"}):
         raise ValueError("[team] takes researchers, verifiers and the tables "
-                         + ", ".join(f"[team.{name}]" for name in (*ROLES, *SUBAGENTS)))
+                         + ", ".join(f"[team.{name}]" for name in (*ROLES, *SUBAGENTS, "cross_reviewer")))
 
     def count(key, default, top):
         value = raw.get(key, default)
@@ -94,6 +95,8 @@ def team(config):
         if type(calls) is not int or not 1 <= calls <= 40:
             raise ValueError(f"Set [team.{name}] calls to a whole number from 1 to 40")
         result["subagents"][name] = {"model": model or "inherit", "effort": effort, "calls": calls, "caller": caller}
+    if "cross_reviewer" in raw:
+        result["cross_reviewer"] = cross_reviewer(raw["cross_reviewer"])
     window = config.get("window", {})
     minutes = window.get("report_minutes") if isinstance(window, dict) else False
     if (not isinstance(window, dict) or window.keys() - {"report_minutes"}
@@ -101,6 +104,34 @@ def team(config):
         raise ValueError("Set [window] report_minutes to a number of minutes from 0 to 240")
     result["report_minutes"] = minutes
     return result
+
+
+REVIEWER_NAME = re.compile(r"[A-Z][A-Za-z0-9 ._-]{0,39}")
+PLACEHOLDERS = ("{workdir}", "{packet}", "{output}")
+
+
+def cross_reviewer(entry):
+    """A command-line agent of another model family that reviews exported proof versions."""
+    keys = {"name", "command", "calls", "timeout_minutes"}
+    if not isinstance(entry, dict) or entry.keys() - keys or not {"name", "command"} <= entry.keys():
+        raise ValueError("[team.cross_reviewer] takes name, command, calls and timeout_minutes; "
+                         "name and command are required")
+    name, command = entry["name"], entry["command"]
+    if not isinstance(name, str) or not REVIEWER_NAME.fullmatch(name) or name.lower().startswith("verifier"):
+        raise ValueError("Set [team.cross_reviewer] name to a short capitalised name such as Codex, "
+                         "other than Verifier")
+    if (not isinstance(command, list) or not 1 <= len(command) <= 40
+            or any(not isinstance(part, str) or not part or "\n" in part or len(part) > 400 for part in command)
+            or command[0] in PLACEHOLDERS
+            or any(placeholder in part and part != placeholder for part in command for placeholder in PLACEHOLDERS)):
+        raise ValueError("Set [team.cross_reviewer] command to a list of arguments; a placeholder "
+                         "such as {output} must be a whole argument")
+    calls, timeout = entry.get("calls", 6), entry.get("timeout_minutes", 20)
+    if type(calls) is not int or not 1 <= calls <= 40:
+        raise ValueError("Set [team.cross_reviewer] calls to a whole number from 1 to 40")
+    if type(timeout) is not int or not 1 <= timeout <= 120:
+        raise ValueError("Set [team.cross_reviewer] timeout_minutes to a whole number from 1 to 120")
+    return {"name": name, "command": command, "calls": calls, "timeout_minutes": timeout}
 
 
 def team_of(root):

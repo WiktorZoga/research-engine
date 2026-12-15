@@ -13,7 +13,10 @@ const who = (item) => item.researcher || item.lane || 'Operator';
 export const VERDICTS = [
   ['pass', 'Accepted'], ['gaps', 'Gaps'], ['fail', 'Rejected'], ['none', 'Not reviewed'],
 ];
+// Cross-checked: two or more reviewers, each of whose newest verdict is Pass.
+const crossChecked = (claim) => Object.keys(claim.reviewers || {}).length > 1 && claim.verdict === 'pass';
 const verdictOf = (claim) => claim.verdict || 'none';
+const matches = (claim, verdict) => !verdict || (verdict === 'cross' ? crossChecked(claim) : verdictOf(claim) === verdict);
 const windows = (lab) => lab.windows || [];
 const day = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 export const windowLabel = (row) => `Window ${row.number} · ${day.format(new Date(row.from * 1000))}`;
@@ -35,21 +38,23 @@ export function results({ lab, params }) {
     return to(`/claims${text ? `?${text}` : ''}`);
   };
   const inWindow = lab.claims.filter((claim) => !windowNumber || claim.window === windowNumber);
-  const shown = inWindow.filter((claim) => !verdict || verdictOf(claim) === verdict);
+  const shown = inWindow.filter((claim) => matches(claim, verdict));
   const span = windows(lab).find((row) => row.number === windowNumber);
   const filters = h('div', { class: 'filters' },
     h('nav', { class: 'chip-row', 'aria-label': 'Filter by latest review' },
       filterLink('All', inWindow.length, query({ verdict: '' }), !verdict),
       VERDICTS.map(([key, label]) => filterLink(label, inWindow.filter((claim) => verdictOf(claim) === key).length,
-        query({ verdict: key }), verdict === key))),
+        query({ verdict: key }), verdict === key)),
+      inWindow.some(crossChecked) ? filterLink('Cross-checked', inWindow.filter(crossChecked).length,
+        query({ verdict: 'cross' }), verdict === 'cross') : null),
     windows(lab).length ? h('nav', { class: 'chip-row', 'aria-label': 'Filter by window' },
-      filterLink('All windows', lab.claims.filter((claim) => !verdict || verdictOf(claim) === verdict).length, query({ window: '' }), !windowNumber),
+      filterLink('All windows', lab.claims.filter((claim) => matches(claim, verdict)).length, query({ window: '' }), !windowNumber),
       windows(lab).map((row) => filterLink(windowLabel(row),
-        lab.claims.filter((claim) => claim.window === row.number && (!verdict || verdictOf(claim) === verdict)).length,
+        lab.claims.filter((claim) => claim.window === row.number && matches(claim, verdict)).length,
         query({ window: String(row.number) }), row.number === windowNumber))) : null);
   return page(
     header('Results', {
-      meta: [h('span', {}, 'Filtered by the verdict of the latest supervised review'),
+      meta: [h('span', {}, 'Filtered by the newest verdict of each reviewer: Gaps or Rejected if any reviewer says so'),
         span ? h('span', {}, `${windowLabel(span)}, ${plural(span.minutes, 'minute')}`) : null],
     }),
     filters,

@@ -267,6 +267,10 @@ def settings(store, peer, window_id):
             ("review", "export"), ("review", "record"),
             ("report", "--publish"), ("knowledge", "save"),
         )]
+        # A cross review inside the window, against its allowance; it fails plainly when the
+        # project has no [team.cross_reviewer]. Outside a window only the owner runs one.
+        allow.append(f"Bash(rengine review {project} cross *)")
+        deny.append(f"Bash(rengine review {project} cross *--outside-window*)")
         allow += [f"Bash(rengine claim {project} *)", f"Bash(rengine report {project} --latest)",
                   f"Bash(rengine status {project})"]
     else:

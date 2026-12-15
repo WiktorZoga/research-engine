@@ -57,6 +57,24 @@ def reviews(state, claim):
             and item.get("target") == claim]
 
 
+def reviews_all(state):
+    return [item for item in state.memory if item["category"] == "supervised_review"]
+
+
+def latest_by_reviewer(state, claim):
+    """The newest verdict of each reviewer of a claim, in the order they first reviewed it."""
+    latest = {}
+    for item in reviews(state, claim):
+        latest[item["reviewer"]] = item["review"]["verdict"]
+    return latest
+
+
+def combined(latest):
+    """Fail if any reviewer's newest verdict fails, Gaps if any finds gaps, Pass if all pass."""
+    verdicts = set(latest.values())
+    return next((verdict for verdict in ("fail", "gaps", "pass") if verdict in verdicts), None)
+
+
 def has_current_pass(state, claim):
     latest = {item["reviewer"]: item["review"]["verdict"] for item in reviews(state, claim)}
     return bool(latest) and all(verdict == "pass" for verdict in latest.values())

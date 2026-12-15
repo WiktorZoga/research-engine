@@ -29,12 +29,20 @@ export function problemTitle(problem, fallback) {
   return match ? match[1].trim() : fallback;
 }
 
+// One reviewer: "by Verifier". Several: each one's newest verdict, so a disagreement shows.
+function reviewerNote(reviewers = {}) {
+  const names = Object.keys(reviewers);
+  if (!names.length) return null;
+  if (names.length === 1) return h('span', { class: 'result-reviewer' }, ` by ${names[0]}`);
+  return h('span', { class: 'result-reviewer' }, ' · ', names.map((name) => `${name}: ${reviewers[name]}`).join(', '));
+}
+
 export function resultLine(claim) {
   return h('li', { class: 'result-line' },
     h('a', { href: to(`/claims/${claim.number}`) }, h('span', { class: 'claim-no' }, `Result ${claim.number}`)),
     h('span', { class: 'result-standing' }, level(claim.status).label,
       claim.supervised?.at(-1) === 'pass' ? ' · supervised model review passed' : claim.supervised?.length ? ` · supervised review: ${claim.supervised.at(-1)}` : '',
-      claim.reviewer ? h('span', { class: 'result-reviewer' }, ` by ${claim.reviewer}`) : null),
+      reviewerNote(claim.reviewers)),
     inline(statementSummary(claim.statement), 'result-text clamp-3'));
 }
 

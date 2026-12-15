@@ -124,9 +124,38 @@ calls = 6
 model = "opus"
 calls = 2
 
+[team.cross_reviewer]  # optional, a reviewer from another model family
+name = "Codex"
+command = ["codex", "exec", "--sandbox", "read-only", "--skip-git-repo-check",
+           "--ephemeral", "-o", "{output}", "-"]
+calls = 6              # per window
+timeout_minutes = 20
+
 [window]
 report_minutes = 3     # default: a quarter of the window, at most 20
 ```
+
+### Cross review
+
+Every verdict otherwise comes from one model family. `[team.cross_reviewer]`
+adds a second reviewer that runs as a command-line agent of another family,
+such as the Codex CLI signed in with a ChatGPT plan (`codex login`), or the
+Gemini CLI. `rengine review PROJECT cross CLAIM` exports that exact version to
+an empty directory, sends the agent the review procedure on standard input and
+records its reply, which must start with `# Pass`, `# Gaps` or `# Fail`, as a
+supervised review under `name`. The agent sees only the packet; its sandbox
+should be read-only.
+
+Main may run it in a window, up to `calls` times. Outside a window only the
+owner runs it, with `--outside-window`, after approving the use of that
+account's quota. A result counts as passed, and may be built on, only while the
+newest verdict of every reviewer is Pass: a Gaps or Fail from the cross
+reviewer blocks it until a revision passes both. The dashboard shows each
+reviewer's verdict and a Cross-checked filter. In `command`, `{output}` is a
+file the agent writes its reply to, `{packet}` the review packet and
+`{workdir}` its directory; without `{output}` the reply is read from standard
+output. A model review is evidence; only the independent Lean verifier
+certifies.
 
 `--model` sets one model for every session of a window and overrides the
 roles' models; subagents keep theirs (`inherit` means the caller's model). The
