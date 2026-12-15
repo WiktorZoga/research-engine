@@ -165,5 +165,6 @@ def experiment(store, name, script, *, seed, scope, method, own_worktree=False):
         raise ValueError("Experiment script exceeds 16000 bytes")
     result = run_agent_python(script.read_text(), seed=seed, scope=scope, method=method, stop=Event())
     store.commit(lambda _: {"kind": "memory", "goal": "main", "category": "experiment",
-                            "researcher": name, "text": scope, "experiment": result, "at": time.time()})
+                            "researcher": name, "text": scope,
+                            "experiment": {**result, "script": script.name}, "at": time.time()})
     return result

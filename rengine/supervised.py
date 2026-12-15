@@ -1,7 +1,42 @@
 """An independent model review of an exact proof version."""
+import re
 import time
 
 from .store import atomic, digest
+
+
+CITED = re.compile(r"\b[0-9a-f]{8,64}\b")
+SCRIPT = re.compile(r"[\w-]+\.(?:py|lean)\b")
+
+
+def cited(state, claim):
+    """Results the text names by id without declaring them as dependencies."""
+    content = state.nodes[claim]["content"]
+    found = set()
+    for prefix in CITED.findall(f"{content['statement']}\n{content['proof'] or ''}"):
+        match = [key for key in state.nodes if key.startswith(prefix)]
+        if len(match) == 1:
+            found.add(match[0])
+    return found - state.ancestors(claim) - {claim}
+
+
+def scripts(state, text):
+    """The newest recorded run of each script the text names, and the names with no run.
+
+    The Verifier's own runs stay out: a second reviewer must not see its work.
+    """
+    runs = {}
+    for item in state.memory:
+        name = item["category"] == "experiment" and item["experiment"].get("script")
+        if name and item.get("researcher") != "verifier":
+            runs[name] = item["experiment"]
+    names = sorted(set(SCRIPT.findall(text)))
+    return {name: runs[name] for name in names if name in runs}, [name for name in names if name not in runs]
+
+
+def fenced(text):
+    fence = "`" * max(3, 1 + max(map(len, re.findall(r"`+", text)), default=0))
+    return f"{fence}\n{text.rstrip()}\n{fence}"
 
 
 def export(store, claim, path):
@@ -12,16 +47,27 @@ def export(store, claim, path):
     if path.name != f"{claim}.input.md":
         raise ValueError("Name the review packet CLAIM.input.md")
     sections = [f"# Review of {claim}"]
-    for key in [claim, *sorted(state.ancestors(claim))]:
+    dependencies = sorted(state.ancestors(claim))
+    others = sorted(cited(state, claim))
+    for key in [claim, *dependencies, *others]:
         node = state.nodes[key]["content"]
-        sections.extend([f"## {'Candidate' if key == claim else f'Dependency {key}'}",
-                         f"### Statement\n\n{node['statement']}", f"### Proof\n\n{node['proof']}"])
+        sections.extend(["## Candidate" if key == claim else
+                         f"## {'Dependency' if key in dependencies else 'Cited, not declared as a dependency:'} {key}",
+                         f"### Statement\n\n{node['statement']}", f"### Proof\n\n{node['proof'] or 'None recorded.'}"])
         if node.get("definitions"):
             sections.append("### Definitions\n\n" + "\n".join(
                 f"- {name} — {definition}" for name, definition in node["definitions"].items()))
         if node.get("references"):
             sections.append("### External references\n\n" + "\n".join(
                 f"- {reference}" for reference in node["references"]))
+    runs, missing = scripts(state, "\n".join(
+        f"{state.nodes[key]['content']['statement']}\n{state.nodes[key]['content']['proof'] or ''}"
+        for key in [claim, *dependencies]))
+    for name, run in runs.items():
+        sections.extend([f"## Script {name}", f"Run with seed {run['seed']}, outcome {run['outcome']}.",
+                         f"### Source\n\n{fenced(run['source'])}", f"### Output\n\n{fenced(run['stdout'])}"])
+    if missing:
+        sections.append("## Named but not in this packet\n\n" + "\n".join(f"- {name}" for name in missing))
     atomic(path, ("\n\n".join(sections) + "\n").encode())
 
 

@@ -57,6 +57,27 @@ class CrossReviewTest(unittest.TestCase):
             config.write(f'\n[team.cross_reviewer]\nname = "Codex"\ncalls = {calls}\n'
                          f'command = ["{sys.executable}", "{self.agent}", "{{output}}"]\n')
 
+    def test_the_packet_holds_cited_results_and_scripts_but_not_the_verifiers_runs(self):
+        def run(researcher, name, source):
+            self.store.commit(lambda _: {"kind": "memory", "category": "experiment", "goal": "main", "at": 1,
+                                         "researcher": researcher, "text": "squares", "experiment": {
+                                             "script": name, "source": source, "stdout": "ok", "seed": 0,
+                                             "outcome": "ok"}})
+        run("researcher-1", "squares.py", "print('author')")
+        run("verifier", "squares.py", "print('verifier')")
+        proof = researcher.workspace(self.store, "researcher-1") / "Cites.md"
+        proof.write_text("## Statement\n\nSixteen is a multiple of four.\n\n## Proof\n\n"
+                         f"Sixteen is the square of the even integer four, so by {self.claim[:8]} it is a "
+                         "multiple of four. Checked by `squares.py` and `lost.py`.")
+        claim = researcher.submit(self.store, "researcher-1", proof, [], [])
+        packet = self.project.parent / f"{claim}.input.md"
+        supervised.export(self.store, claim, packet)
+        text = packet.read_text()
+        self.assertIn(f"Cited, not declared as a dependency: {self.claim}", text)
+        self.assertIn("print('author')", text)
+        self.assertNotIn("print('verifier')", text)
+        self.assertTrue(text.rstrip().endswith("## Named but not in this packet\n\n- lost.py"))
+
     def test_records_its_verdict_next_to_the_verifier(self):
         result = crossreview.run(self.store, self.claim)
         self.assertEqual(result, {"claim": self.claim, "reviewer": "Codex", "verdict": "gaps"})

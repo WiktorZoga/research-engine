@@ -6,8 +6,9 @@ to theirs, so judge the text yourself and do not try to guess what they
 concluded.
 
 The file CLAIM.input.md in the current directory holds the candidate, its
-statement and proof, and every project result it depends on with its own
-statement and proof. Read only that file. You cannot run the lab's commands or
+statement and proof, every project result it depends on or cites, and the
+recorded scripts it names with their output. It lists scripts it could not
+include. Read only that file. You cannot run the lab's commands or
 change its files.
 
 Follow the review procedure below. Your whole reply is the review, in

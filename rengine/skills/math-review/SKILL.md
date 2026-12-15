@@ -32,9 +32,13 @@ CONTEXT.md cited as justification, an assumed reduction or narrowing that no
 cited result proves, or an appeal to a "standard" or "well-known" argument
 without a precise reference. Record as a **gap**: a missing derivation, a vague
 step, a hypothesis whose role is unexplained, or a statement that is not
-self-contained.
+self-contained. Record as a **missing source**: a proof, script or paper that the
+text names and you were not given. It says nothing about the mathematics, so it
+is never an error.
 
 Report each finding at its earliest affected step, with what would close it.
-The verdict is Pass (no errors, no gaps), Gaps, or Fail (an error or a checked
-counterexample). Say what you did not check. A model review is evidence, not
+Under a `## Missing sources` heading, list what you were not given and which steps
+need it. The verdict is Pass (no errors, no gaps, nothing missing that a step
+needs), Gaps, or Fail (an error or a checked counterexample). For an error, say
+whether the conclusion survives it. Say what you did not check. A model review is evidence, not
 certification.
