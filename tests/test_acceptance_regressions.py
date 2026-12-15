@@ -43,7 +43,7 @@ class AcceptanceRegressionTest(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.project = Path(directory.name) / "finite-trees"
+        self.project = Path(directory.name).resolve() / "finite-trees"
         self.project.mkdir()
         self.store = Store(self.project)
 

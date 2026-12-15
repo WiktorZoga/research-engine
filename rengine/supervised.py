@@ -57,10 +57,6 @@ def reviews(state, claim):
             and item.get("target") == claim]
 
 
-def reviews_all(state):
-    return [item for item in state.memory if item["category"] == "supervised_review"]
-
-
 def latest_by_reviewer(state, claim):
     """The newest verdict of each reviewer of a claim, in the order they first reviewed it."""
     latest = {}

@@ -11,7 +11,6 @@ from pathlib import Path
 import re
 import subprocess
 from tempfile import TemporaryDirectory
-import time
 
 from . import native, supervised
 from .contracts import instructions_for
@@ -33,23 +32,14 @@ def prompt():
     return instructions_for("native_cross_reviewer") + "\n\n## Review procedure\n\n" + body + "\n"
 
 
-def used(state, name, since):
-    return sum(1 for item in supervised.reviews_all(state)
-               if item["reviewer"] == name and (item.get("at") or 0) >= since)
-
-
-def allowance(store, entry, outside_window, now):
-    """Inside an open window, calls count against [team.cross_reviewer] calls.
+def allowance(store, entry, outside_window):
+    """Inside an open window, each attempt counts against [team.cross_reviewer] calls.
 
     Outside a window only the owner runs a cross review, after approving it, and says so.
     """
-    window = native.budget(store)
-    open_window = bool(window) and not window.get("stopped") and now < window.get("deadline", 0)
-    if open_window:
-        if used(store.snapshot(), entry["name"], window["started"]) >= entry["calls"]:
-            raise ValueError(f"{entry['name']} has used its {entry['calls']} cross reviews in this window")
-        return
-    if not outside_window:
+    if native.window_open(native.budget(store)):
+        native.cross_call(store, entry["name"], entry["calls"])
+    elif not outside_window:
         raise ValueError("No window is open. The owner may run a cross review with --outside-window "
                          "after approving its use of the reviewer's quota")
 
@@ -70,14 +60,14 @@ def review_text(raw):
     return f"# {match.group(1).capitalize()}\n\n{notes[:24000]}\n"
 
 
-def run(store, claim, *, outside_window=False, runner=subprocess.run, now=time.time):
+def run(store, claim, *, outside_window=False, runner=subprocess.run):
     entry = config(store.root)
-    allowance(store, entry, outside_window, now())
     with TemporaryDirectory(prefix="rengine-cross-review-") as directory:
         workdir = Path(directory)
         packet = workdir / f"{claim}.input.md"
         output = workdir / "reply.md"
         supervised.export(store, claim, packet)
+        allowance(store, entry, outside_window)
         try:
             result = runner(argv(entry["command"], workdir, packet, output), input=prompt(), cwd=workdir,
                             capture_output=True, text=True, timeout=entry["timeout_minutes"] * 60)

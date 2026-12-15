@@ -339,6 +339,19 @@ def client_command(text, name, model, context):
             "--append-system-prompt", text + "\n\n" + context]
 
 
+def cross_call(store, reviewer, limit):
+    """Count one cross review against the open window, before it starts, so failed attempts count too."""
+    with store.lock(BUDGET + ".lock"):
+        window = budget(store)
+        if not window_open(window):
+            raise ValueError("The approved research window has ended")
+        calls = window.setdefault("cross_calls", [])
+        if sum(row["reviewer"] == reviewer for row in calls) >= limit:
+            raise ValueError(f"{reviewer} has used its {limit} cross reviews in this window")
+        calls.append({"reviewer": reviewer, "at": time.time()})
+        atomic(store.runtime / BUDGET, encode(window))
+
+
 AGENT_NOTES = {
     "scientific-writer": ("Brief it in the report phase as the research-report skill describes; it returns "
                           "drafts as text, and you check, save and publish them."),
