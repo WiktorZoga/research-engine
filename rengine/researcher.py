@@ -13,6 +13,7 @@ from threading import Event
 from . import skills, supervised
 from .experiments import run_agent_python
 from .prechecks import run_prechecks
+from .project import team_of
 from .store import LADDER, atomic, digest, encode, read_proof
 
 ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._:-]{0,119}")
@@ -163,7 +164,8 @@ def experiment(store, name, script, *, seed, scope, method, own_worktree=False):
         raise ValueError("An experiment needs a Python script inside its workspace")
     if script.stat().st_size > 16000:
         raise ValueError("Experiment script exceeds 16000 bytes")
-    result = run_agent_python(script.read_text(), seed=seed, scope=scope, method=method, stop=Event())
+    result = run_agent_python(script.read_text(), seed=seed, scope=scope, method=method, stop=Event(),
+                              seconds=team_of(store.root)["computation_seconds"])
     store.commit(lambda _: {"kind": "memory", "goal": "main", "category": "experiment",
                             "researcher": name, "text": scope,
                             "experiment": {**result, "script": script.name}, "at": time.time()})

@@ -13,6 +13,9 @@ with this exact version.
 1. Read the statement first and list its hypotheses. Check that it is
    self-contained: every symbol is defined in it, in a cited result, or is
    standard.
+   If you were told the question it answers, compare the two word by word: a
+   narrower range, an added hypothesis or a weaker conclusion is a finding, even
+   when the proof is correct.
 2. Go through the proof in order and reconstruct each step yourself. Check each
    inference and its direction, each quantifier, and each claim that an object
    exists or has a property, since it may never have been constructed.

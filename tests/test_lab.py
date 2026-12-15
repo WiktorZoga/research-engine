@@ -100,6 +100,12 @@ class LabTest(unittest.TestCase):
             researcher.experiment(self.store, "researcher-1", path, seed=7, scope="Multiply", method="exact", own_worktree=True)
             self.assertEqual(runner.call_args.args[0], path.read_text())
             self.assertEqual(runner.call_args.kwargs["seed"], 7)
+            self.assertEqual(runner.call_args.kwargs["seconds"], 30)
+            self.configure("[window]\ncomputation_seconds = 300\n")
+            researcher.experiment(self.store, "researcher-1", path, seed=7, scope="Multiply", method="exact", own_worktree=True)
+            self.assertEqual(runner.call_args.kwargs["seconds"], 300)
+            self.assertIn("timeout of 330000 milliseconds",
+                          " ".join(native.launch_argv(self.store, "researcher-1", self.window)))
             with self.assertRaisesRegex(ValueError, "inside its workspace"):
                 researcher.experiment(self.store, "researcher-2", path, seed=7, scope="Multiply", method="exact", own_worktree=True)
 
@@ -158,7 +164,11 @@ class LabTest(unittest.TestCase):
     def test_the_report_phase_stops_new_research_questions(self):
         self.assertEqual([native.report_reserve(minutes) for minutes in (5, 60, 240)], [75, 900, 1200])
         self.assertEqual([native.report_reserve(10, 1), native.report_reserve(5, 0), native.report_reserve(5, 9)], [60, 0, 300])
-        self.cli("researcher", self.project, "assign", "researcher-1", "Before the report phase.")
+        self.cli("researcher", self.project, "assign", "researcher-1", "Before the report phase.",
+                 "--done", "A proof or a counterexample.")
+        self.assertTrue(researcher.assignment(self.store.snapshot(), "researcher-1").endswith(
+            "Done when: A proof or a counterexample."))
+        self.cli("researcher", self.project, "assign", "researcher-1", "No criterion.", success=False)
         path = self.store.runtime / native.BUDGET
         window = json.loads(path.read_text())
         path.write_text(json.dumps({**window, "report_at": time.time() - 1, "deadline": time.time() + 60}))
@@ -169,6 +179,18 @@ class LabTest(unittest.TestCase):
         self.assertIn("report phase", refused.stderr)
         self.cli("researcher", self.project, "assign", "verifier", "Review the registered candidate.")
 
+
+    def test_a_session_finds_the_engine_even_when_it_is_not_on_the_path(self):
+        (self.root / "rengine").touch()
+        with patch("rengine.native.sys.executable", str(self.root / "python")), patch.dict("os.environ", {"PATH": "/usr/bin"}):
+            argv = native.client_command("role", "name", "opus", "context")
+        self.assertEqual(argv[argv.index("claude") - 1], f"PATH={self.root}:/usr/bin")
+
+    def test_a_session_does_not_inherit_the_claude_session_that_opened_the_window(self):
+        with patch.dict("os.environ", {"CLAUDECODE": "1", "CLAUDE_CODE_SIMPLE": "1", "CLAUDE_CONFIG_DIR": "/config"}):
+            argv = native.client_command("role", "name", "opus", "context")
+        self.assertIn("CLAUDE_CODE_SIMPLE", argv)
+        self.assertNotIn("CLAUDE_CONFIG_DIR", argv)
 
     def configure(self, text):
         config = self.project / "project.toml"
@@ -226,7 +248,7 @@ class LabTest(unittest.TestCase):
         self.assertEqual(window["peers"], ["main"])
         self.assertEqual(window["agents"], {"scientific-writer": {"caller": "main", "calls": 1}})
         self.assertTrue(native.report_phase(self.store))
-        self.cli("researcher", self.project, "assign", "researcher-1", "A question.", success=False)
+        self.cli("researcher", self.project, "assign", "researcher-1", "A question.", "--done", "A proof.", success=False)
         prompt = native.subagents(self.store, "main")["scientific-writer"]["prompt"]
         self.assertIn("report exemplar is CONTEXT.md", prompt)
         self.assertIn("synthesis", prompt)

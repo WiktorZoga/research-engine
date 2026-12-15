@@ -39,10 +39,12 @@ again.
 A window also runs on macOS, with Herdr, Claude Code and `rengine` on the PATH.
 There `sandbox-exec` confines each computation instead of bubblewrap: one
 process, no network, no writes, no files outside the system and its script. The
-engine stops it after 30 seconds or when it passes 512 MB, which it measures
+engine stops it at the time limit or when it passes 512 MB, which it measures
 several times a second, so a short overshoot is possible. `rengine doctor`
 checks the sandbox. PDF reading needs `pdftotext` (`brew install poppler`).
 Lean certification still needs the separate Linux verifier.
+`scripts/claude-permissions/check.py` runs a whole research cycle with a scripted
+model, so it shows that a window works on this machine without using the subscription.
 
 ## A first project
 
@@ -145,6 +147,7 @@ timeout_minutes = 20
 
 [window]
 report_minutes = 3     # default: a quarter of the window, at most 20
+computation_seconds = 300  # default 30, at most 540: how long one computation may run
 ```
 
 ### Cross review

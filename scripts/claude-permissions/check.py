@@ -46,6 +46,8 @@ wt = {peer: researcher.workspace(store, peer) for peer in window["peers"]}
 
 server = subprocess.Popen([sys.executable, HERE / "fake_api.py", STATE, str(PORT)])
 time.sleep(1)
+for key in native.inherited():  # when a Claude session runs this check
+    del os.environ[key]
 env = {**os.environ, "HOME": str(WORK / "home"), "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{PORT}",
        "ANTHROPIC_API_KEY": "sk-ant-fixture", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
        "DISABLE_AUTOUPDATER": "1", "DISABLE_TELEMETRY": "1"}
@@ -200,8 +202,8 @@ try:
     # 1. Main delegates.
     step("main", "delegate", [
         tool("Read", file_path=f"{P}/.agents/skills/math-research/SKILL.md"),
-        tool("Bash", command=f'rengine researcher {P} assign researcher-1 "Prove the two-leaf lower bound."'),
-        tool("Bash", command=f'rengine researcher {P} assign researcher-2 "Characterize trees with exactly two leaves."'),
+        tool("Bash", command=f'rengine researcher {P} assign researcher-1 "Prove the two-leaf lower bound." --done "A proof for every finite tree, or a counterexample."'),
+        tool("Bash", command=f'rengine researcher {P} assign researcher-2 "Characterize trees with exactly two leaves." --done "A proved characterization."'),
     ])
     def call_for(agent, name, **arguments):
         return {**tool(name, **arguments), "for": agent}
@@ -321,7 +323,7 @@ try:
     budget_path = store.runtime / native.BUDGET
     budget_path.write_text(json.dumps({**json.loads(budget_path.read_text()), "report_at": time.time() - 1}))
     step("main", "report phase", [
-        tool("Bash", command=f'rengine researcher {P} assign researcher-1 "A new question in the report phase."'),
+        tool("Bash", command=f'rengine researcher {P} assign researcher-1 "A new question in the report phase." --done "A proof."'),
     ], expect=False)
     overview = "# Overview\n\nBoth bounds on the number of leaves are proved and reviewed.\n"
     def writer_call(name, **arguments):

@@ -153,6 +153,7 @@ def main(argv=None):
     assign = research.add_parser("assign")
     assign.add_argument("name")
     assign.add_argument("task")
+    assign.add_argument("--done", help="what would settle the question; required for a researcher")
     submission = research.add_parser("submit")
     submission.add_argument("name")
     submission.add_argument("--markdown", type=Path, required=True)
@@ -306,7 +307,9 @@ def dispatch(args):
             if args.name.startswith("researcher-") and native.report_phase(store):
                 raise ValueError("The report phase has begun: ask no new research questions; collect results, "
                                  "finish reviews and write the report")
-            researcher.assign(store, args.name, args.task)
+            if args.name.startswith("researcher-") and not (args.done or "").strip():
+                raise ValueError('Say what would settle the question: --done "a proof of …, a counterexample, or …"')
+            researcher.assign(store, args.name, args.task + (f"\n\nDone when: {args.done.strip()}" if args.done else ""))
         elif operation == "submit":
             print(researcher.submit(store, args.name, args.markdown, args.dep, args.application))
         elif operation == "feedback":

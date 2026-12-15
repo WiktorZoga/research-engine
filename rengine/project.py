@@ -99,10 +99,15 @@ def team(config):
         result["cross_reviewer"] = cross_reviewer(raw["cross_reviewer"])
     window = config.get("window", {})
     minutes = window.get("report_minutes") if isinstance(window, dict) else False
-    if (not isinstance(window, dict) or window.keys() - {"report_minutes"}
+    if (not isinstance(window, dict) or window.keys() - {"report_minutes", "computation_seconds"}
             or (minutes is not None and (type(minutes) not in (int, float) or not 0 <= minutes <= 240))):
         raise ValueError("Set [window] report_minutes to a number of minutes from 0 to 240")
     result["report_minutes"] = minutes
+    # A session's Bash call lasts at most ten minutes, so a longer computation would be lost.
+    seconds = window.get("computation_seconds", 30)
+    if type(seconds) is not int or not 10 <= seconds <= 540:
+        raise ValueError("Set [window] computation_seconds to a whole number from 10 to 540")
+    result["computation_seconds"] = seconds
     return result
 
 

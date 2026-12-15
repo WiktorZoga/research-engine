@@ -334,8 +334,23 @@ def role_text(store, peer):
     return text.replace("PROJECT", ".").replace("PEER", peer)
 
 
+def engine_path():
+    """PATH for a session, which calls plain `rengine`: this installation, where it is not there yet."""
+    own = Path(sys.executable).parent
+    if shutil.which("rengine") or not (own / "rengine").is_file():
+        return []
+    return [f"PATH={own}{os.pathsep}{os.environ.get('PATH', os.defpath)}"]
+
+
+def inherited():
+    """Variables of a Claude session that opened this window: they would change how its sessions ask and write."""
+    if "CLAUDECODE" not in os.environ:
+        return []
+    return sorted(key for key in os.environ if key.startswith("CLAUDE") and key != "CLAUDE_CONFIG_DIR")
+
+
 def client_command(text, name, model, context):
-    return ["/usr/bin/env", *(value for key in AUTH_OVERRIDES for value in ("-u", key)),
+    return ["/usr/bin/env", *(value for key in (*AUTH_OVERRIDES, *inherited()) for value in ("-u", key)), *engine_path(),
             "claude", "--model", model, "--name", name,
             "--append-system-prompt", text + "\n\n" + context]
 
@@ -399,6 +414,7 @@ def launch_argv(store, peer, window):
     window_id = window["id"]
     team = peers(store, window)
     names = ", ".join(peer_name(store, other) for other in team)
+    seconds = team_of(store.root)["computation_seconds"]
     worktrees = "\n".join(f"{label(other)} worktree: {researcher.workspace(store, other)}"
                           for other in team if other != "main")
     if "report" in window:
@@ -426,7 +442,9 @@ def launch_argv(store, peer, window):
         "without a prompt; a refusal means only that its form was wrong, so rerun it in the listed form. "
         "Bash runs nothing else: create and change files with Write and Edit in your working directory, "
         "never through the shell or in /tmp, and run a computation by writing a script there and passing "
-        "it to the experiment command.\n"
+        "it to the experiment command. "
+        f"A computation is stopped after {seconds} seconds"
+        + (f"; give its Bash call a timeout of {(seconds + 30) * 1000} milliseconds" if seconds > 90 else "") + ".\n"
         "Your skills are files: before following a skill, read .agents/skills/NAME/SKILL.md in your "
         "working directory with Read. Project settings are not loaded, so there is no Skill tool."
     )

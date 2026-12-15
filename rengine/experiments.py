@@ -22,7 +22,7 @@ def run_python(store, target, script, *, seed, scope, method, supports=False):
     return manifest
 
 
-def run_agent_python(source, *, seed, scope, method, stop):
+def run_agent_python(source, *, seed, scope, method, stop, seconds=30):
     """Run untrusted code under both a resource scope and the no-network jail.
 
     Inspired by Pharos@745be07 pharos/orchestration/compute.py.
@@ -36,7 +36,7 @@ def run_agent_python(source, *, seed, scope, method, stop):
         raise ValueError("Autonomous compute requires systemd-run and prlimit")
     # Use one task group's hard limits, including descendants. The host can add
     # a shared limit to the slice to bound independently supervised projects.
-    limits = {"memory_bytes": 512 * 1024**2, "seconds": 30, "tasks": 16,
+    limits = {"memory_bytes": 512 * 1024**2, "seconds": seconds, "tasks": 16,
               "cpu_percent": 100, "file_bytes": 1024**2}
     if MACOS:  # seatbelt allows one process and no writes; capture watches its memory
         limits |= {"tasks": 1, "file_bytes": 0}

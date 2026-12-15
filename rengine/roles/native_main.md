@@ -41,9 +41,11 @@ to commit at the end of the round. Stay within the agreed scope and budget.
 
 The project path is already written out. Substitute peer names, claim IDs and file paths.
 
-- `rengine researcher PROJECT assign PEER "question"` records a question for
-  `researcher-N`, `main` or a verifier; then send it with SendMessage. Name the
-  exact candidate in a review assignment.
+- `rengine researcher PROJECT assign PEER "question" --done "what settles it"`
+  records a question for `researcher-N`, `main` or a verifier; then send both
+  with SendMessage. `--done` is required for a researcher: the exact statement to
+  prove, what would refute it, and the weaker outcome you would still accept.
+  Name the exact candidate in a review assignment, with the question it answers.
 - `rengine researcher PROJECT submit PEER --markdown PATH [--dep CLAIM]`
   registers a statement and proof and keeps earlier versions. Researchers
   register their own candidates; use this when one sends you only a path.
