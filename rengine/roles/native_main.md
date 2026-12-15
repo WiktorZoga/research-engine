@@ -54,6 +54,12 @@ The project path is already written out. Substitute peer names, claim IDs and fi
   the review copy; send the Verifier its path.
 - `rengine review PROJECT record CLAIM VERIFIER_WORKTREE/CLAIM.md --reviewer Verifier`
   records the verdict for that version. A revision needs a new review.
+- `rengine review PROJECT cross CLAIM`, when the project has a cross reviewer,
+  asks that reviewer from another model family to review the exact version and
+  records its verdict. Use it after the Verifier passes a result that others
+  will build on; a Gaps or Fail from either reviewer blocks the result until a
+  revision passes both. Send the Verifier or the author its findings, shown by
+  `rengine claim PROJECT CLAIM`.
 - `rengine knowledge PROJECT discover|article|context …` searches and reads the
   literature within the project's query policy.
 - `rengine report PROJECT --publish REPORT.md` publishes a report (research-report

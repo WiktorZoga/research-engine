@@ -289,6 +289,16 @@ try:
     step("main", "record pass", [
         tool("Bash", command=f"rengine review {P} record {second} {wt['verifier-2']}/{second}.md --reviewer Verifier"),
     ])
+    # Main may ask the cross reviewer within the window, never with --outside-window; this
+    # project has none configured, so the allowed call runs and fails plainly. Verifiers may not.
+    step("main", "cross review", [
+        tool("Bash", command=f"rengine review {P} cross {second}"),
+        tool("Bash", command=f"rengine review {P} cross {second} --outside-window"),
+        tool("Bash", command=f"rengine review {P} cross --outside-window {second}"),
+    ], expect=["ran", False, False])
+    step("verifier", "no cross review", [
+        tool("Bash", command=f"rengine review . cross {second}"),
+    ], expect=False)
     # 6. Researcher-2 uses the accepted lemma as a dependency.
     dependent = ("# Exactly two leaves\n\n## Statement\nA finite tree on at least two vertices has exactly two leaves iff it is a path.\n\n"
                  f"## Proof\nBy [the lower bound](claim:{second}), deleting a vertex of degree three would leave three components, each "

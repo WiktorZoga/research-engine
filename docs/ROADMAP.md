@@ -26,6 +26,11 @@ window on an approved budget.
    drafts short notes, window reports and syntheses. A report window opens Main
    alone to write from the record.
 
+6. **A reviewer from another model family.** `[team.cross_reviewer]` runs a
+   command-line agent such as `codex exec` on an exported proof version and
+   records its verdict next to the Verifier's
+   ([Operations](OPERATIONS.md#cross-review)).
+
 ## Next
 
 - **Live validation.** One window with a Consultant, a referee and the Writer,
@@ -33,6 +38,6 @@ window on an approved budget.
 - **Researcher subagents.** Researchers could split a subproblem into a
   subagent inside their own worktree; the hook already confines subagents to
   their caller's permissions.
-- **Models outside Claude Code** need their own provider account and
-  credentials, which conflicts with running on a subscription without paid
-  credits, so they wait.
+- **Live validation of the cross reviewer.** One window with
+  `[team.cross_reviewer]` on the Codex CLI, signed in with a ChatGPT plan rather
+  than an API key, to see how often it disagrees with the Verifier.

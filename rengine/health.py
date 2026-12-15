@@ -30,6 +30,6 @@ def doctor(root):
         checks["user_scope"] = {"ok": False, "detail": "systemd-run unavailable"}
     checks["tools"] = {name: shutil.which(name) for name in (
         "git", "openssl", "bwrap", "systemd-run", "prlimit", "claude",
-        "elan", "lean", "lake", "pdftotext",
+        "elan", "lean", "lake", "pdftotext", "codex", "gemini",
     )}
     return checks

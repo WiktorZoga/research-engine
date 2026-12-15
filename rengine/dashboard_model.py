@@ -117,12 +117,6 @@ def window_of(spans, at):
     return next((row["number"] for row in spans if row["from"] <= at <= row["to"]), None)
 
 
-def latest_review(state, key):
-    """The newest supervised review of a claim: its verdict and who gave it."""
-    items = supervised.reviews(state, key)
-    if not items:
-        return None, None
-    return items[-1]["review"]["verdict"], items[-1]["reviewer"]
 
 
 def claim_rows(state, journal, spans=None):
@@ -136,7 +130,7 @@ def claim_rows(state, journal, spans=None):
         key = row["id"]
         meta = journal.claims.get(key, {})
         reviews = [review_row(item, journal.evidence_times.get(id(item))) for item in row["proof_review"]]
-        verdict, reviewer = latest_review(state, key)
+        latest = supervised.latest_by_reviewer(state, key)
         rows.append({
             "id": key, "number": meta.get("number"), "statement": row["statement"],
             "has_proof": bool(row["proof"]), "status": row["status"],
@@ -149,7 +143,7 @@ def claim_rows(state, journal, spans=None):
             "reviews": [{key: review[key] for key in ("kind", "passed", "verdict", "model",
                                                        "family")} for review in reviews],
             "supervised": [item["review"]["verdict"] for item in row.get("supervised_reviews", [])],
-            "verdict": verdict, "reviewer": reviewer,
+            "verdict": supervised.combined(latest), "reviewers": latest,
             "window": window_of(spans, meta.get("at")),
             "experiments": len(row["experiments"]),
             "formal": [item["kind"] for item in row["formal_evidence"]],

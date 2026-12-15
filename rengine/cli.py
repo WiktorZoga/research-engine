@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from . import __version__, dashboard, herdr, inspection, knowledge, native, researcher, skills, supervised, synthesis, trust
+from . import __version__, crossreview, dashboard, herdr, inspection, knowledge, native, researcher, skills, supervised, synthesis, trust
 from .contracts import instructions_for, role_names
 from .experiments import run_python
 from .health import doctor
@@ -115,6 +115,10 @@ def main(argv=None):
     record_review.add_argument("claim")
     record_review.add_argument("file", type=Path)
     record_review.add_argument("--reviewer", required=True)
+    cross_review = review_ops.add_parser("cross", help="Ask the [team.cross_reviewer] agent to review one version")
+    cross_review.add_argument("claim")
+    cross_review.add_argument("--outside-window", action="store_true",
+                              help="Run without an open window; only the owner, after approving it")
     web = action("dashboard")
     web.add_argument("--port", type=int, default=8099)
     web.add_argument("--assets", type=Path)
@@ -261,6 +265,8 @@ def dispatch(args):
     if verb == "review":
         if args.review_operation == "export":
             supervised.export(store, args.claim, args.output)
+        elif args.review_operation == "cross":
+            show(crossreview.run(store, args.claim, outside_window=args.outside_window))
         else:
             supervised.record(store, args.claim, args.file, args.reviewer)
         return

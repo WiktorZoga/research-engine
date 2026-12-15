@@ -155,7 +155,7 @@ class ResultFilterTest(unittest.TestCase):
             store = Store(Path(directory) / "parity")
             lab = dashboard_model.lab(store, store.snapshot(), agent_rows=[])
             [claim] = lab["claims"]
-            self.assertEqual((claim["verdict"], claim["reviewer"], claim["window"]), ("pass", "Verifier", 1))
+            self.assertEqual((claim["verdict"], claim["reviewers"], claim["window"]), ("pass", {"Verifier": "pass"}, 1))
             [window] = lab["windows"]
             self.assertEqual(window["number"], 1)
             self.assertEqual(window["results"], 1)
