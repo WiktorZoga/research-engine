@@ -1,9 +1,10 @@
 // Detail and diagnostic views reached from the four main views.
-import { h, prose, inline, level, tier, ladder, statusTag, flags, chains, roleName, MEMORY,
+import { h, prose, inline, level, tier, ladder, flags, chains, roleName, MEMORY,
   humanize, when, claimRef, empty, details, code, mono, plural, RUNGS, LEVELS, to, statementSummary,
   num,
 } from './ui.js';
-import { page, header, section, resultLine, linkify } from './reader.js';
+import { page, header, section, linkify } from './reader.js';
+import { resultRow, standing, standingMark, standingText } from './standing.js';
 
 const byNumber = (lab) => new Map(lab.claims.map((claim) => [claim.number, claim]));
 const byId = (lab) => new Map(lab.claims.map((claim) => [claim.id, claim]));
@@ -13,8 +14,7 @@ const who = (item) => item.researcher || item.lane || 'Operator';
 export const VERDICTS = [
   ['pass', 'Accepted'], ['gaps', 'Gaps'], ['fail', 'Rejected'], ['none', 'Not reviewed'],
 ];
-// Cross-checked: two or more reviewers, each of whose newest verdict is Pass.
-const crossChecked = (claim) => Object.keys(claim.reviewers || {}).length > 1 && claim.verdict === 'pass';
+const crossChecked = (claim) => standing(claim) === 'cross';
 const verdictOf = (claim) => claim.verdict || 'none';
 const matches = (claim, verdict) => !verdict || (verdict === 'cross' ? crossChecked(claim) : verdictOf(claim) === verdict);
 const windows = (lab) => lab.windows || [];
@@ -45,13 +45,13 @@ export function results({ lab, params }) {
       filterLink('All', inWindow.length, query({ verdict: '' }), !verdict),
       VERDICTS.map(([key, label]) => filterLink(label, inWindow.filter((claim) => verdictOf(claim) === key).length,
         query({ verdict: key }), verdict === key)),
-      inWindow.some(crossChecked) ? filterLink('Cross-checked', inWindow.filter(crossChecked).length,
+      inWindow.some(crossChecked) ? filterLink('Accepted by two', inWindow.filter(crossChecked).length,
         query({ verdict: 'cross' }), verdict === 'cross') : null),
-    windows(lab).length ? h('nav', { class: 'chip-row', 'aria-label': 'Filter by window' },
+    windows(lab).length ? h('details', { class: 'disclosure', open: windowNumber ? '' : null }, h('summary', {}, 'By window'), h('nav', { class: 'chip-row', 'aria-label': 'Filter by window' },
       filterLink('All windows', lab.claims.filter((claim) => matches(claim, verdict)).length, query({ window: '' }), !windowNumber),
       windows(lab).map((row) => filterLink(windowLabel(row),
         lab.claims.filter((claim) => claim.window === row.number && matches(claim, verdict)).length,
-        query({ window: String(row.number) }), row.number === windowNumber))) : null);
+        query({ window: String(row.number) }), row.number === windowNumber)))) : null);
   return page(
     header('Results', {
       meta: [h('span', {}, 'Filtered by the newest verdict of each reviewer: Gaps or Rejected if any reviewer says so'),
@@ -60,7 +60,7 @@ export function results({ lab, params }) {
     }),
     filters,
     shown.length
-      ? h('ol', { class: 'result-lines' }, shown.slice().reverse().map(resultLine))
+      ? h('ol', { class: 'result-rows' }, shown.slice().reverse().map((claim) => resultRow(claim)))
       : empty('No results match', 'Choose another verdict or window.'));
 }
 
@@ -103,7 +103,7 @@ export async function claim({ lab, id, detail }) {
         : null;
 
   const theorem = h('article', { class: `theorem tier-${tier(data)}` },
-    h('div', { class: 'theorem-statement' }, h('span', { class: 'theorem-label' }, `Result ${data.number}.`), prose(data.statement, 'math-text')));
+    h('div', { class: 'theorem-statement' }, h('span', { class: 'theorem-label' }, `Result ${data.number}.`), linkify(prose(data.statement, 'math-text'), lab)));
 
   const definitions = Object.keys(data.definitions).length ? h('dl', { class: 'definitions' },
     Object.entries(data.definitions).map(([name, meaning]) => h('div', { class: 'definition' }, h('dt', {}, inline(name)), h('dd', {}, prose(meaning, 'math-text'))))) : null;
@@ -149,7 +149,7 @@ export async function claim({ lab, id, detail }) {
 
   const weaker = weakest && level(weakest.status).rung < info.rung && info.rung >= 0;
   const rail = h('aside', { class: 'rail', 'aria-label': 'Claim details' },
-    h('div', { class: 'rail-block' }, h('p', { class: 'rail-label' }, 'Verification'),
+    h('div', { class: 'rail-block' }, h('p', { class: 'rail-label' }, 'Certification'),
       h('div', { class: `rail-status tone-${info.tone}` }, ladder(data.status, { large: true }), h('strong', {}, info.label)),
       h('p', { class: 'muted small' }, info.help),
       weaker ? h('p', { class: 'small chain-note' }, 'Only as strong as its foundation: it rests on ', claimRef(weakest), `, which is ${level(weakest.status).label.toLowerCase()}.`) : null,
@@ -176,10 +176,21 @@ export async function claim({ lab, id, detail }) {
         h('dt', {}, 'Engine'), h('dd', {}, data.provenance.execution.engine_version)] : null)));
 
   return page(
-    header(`Result ${data.number}`, { crumbs: [['Results', to('/claims')]], aside: statusTag(data) }),
+    header(data.plain?.title ? inline(data.plain.title) : `Result ${data.number}`, { crumbs: [['Results', to('/claims')]],
+      meta: [data.plain?.title ? h('span', {}, `Result ${data.number}`) : null,
+        h('a', { class: 'standing-line', href: '#reviews', onclick: (event) => {
+          event.preventDefault();
+          document.getElementById('s-supervised-reviews')?.scrollIntoView({ block: 'start' });
+        } }, standingMark(data), standingText(data)),
+        data.dependents.length ? h('a', { href: to(`/graph?focus=${data.number}`) }, `${plural(data.dependents.length, 'result')} ${data.dependents.length === 1 ? 'uses' : 'use'} it`) : null] }),
     h('div', { class: 'detail-grid' },
       h('div', { class: 'reading' },
-        banner, theorem, definitions,
+        banner,
+        data.plain ? h('section', { class: 'plain-note', 'aria-labelledby': 's-plain' }, h('h2', { id: 's-plain' }, 'In plain words'),
+          standing(data) === 'pass' || standing(data) === 'cross' ? null
+            : h('p', { class: 'small warn-text' }, standing(data) === 'none' ? 'This says what the result claims. No one has reviewed the proof.' : 'This says what the result claims. At least one reviewer has not accepted the proof.'),
+          linkify(prose(data.plain.body, 'plain-words'), lab)) : null,
+        theorem, definitions,
         h('section', { class: 'section proof-section', 'aria-label': 'Proof' }, proof),
         reviews ? section('Reviews', reviews) : null,
         data.supervised_reviews?.length ? section('Supervised reviews', h('ol', { class: 'reviews' }, data.supervised_reviews.map((item) => h('li', { class: `review verdict-${item.review?.verdict}` },

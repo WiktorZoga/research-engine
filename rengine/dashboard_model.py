@@ -193,14 +193,30 @@ def overview_text(store):
         return stream.read(200000)
 
 
+def explanation(store, name):
+    """explain/NAME.md: the project in plain words, or one exact result by its full claim id."""
+    path = store.root / "explain" / f"{name}.md"
+    if path.resolve() != path or not path.is_file():
+        return None
+    with path.open(encoding="utf-8", errors="replace") as stream:
+        text = stream.read(40000).strip()
+    heading, _, body = text.partition("\n") if text.startswith("# ") else ("", "", text)
+    body = body.strip()
+    return {"title": heading[2:].strip() or None, "summary": body.split("\n\n", 1)[0], "body": body}
+
+
 def lab(store, state, *, agent_rows=None, herdr_session=herdr.SESSION):
     session = inspection.activity(store, state, agent_rows=agent_rows, herdr_session=herdr_session)
     journal = Journal(state)
     spans = windows(state, native.budget(store))
     claims = claim_rows(state, journal, spans)
+    for row in claims:
+        plain = explanation(store, row["id"])
+        row["plain"] = plain and {"title": plain["title"], "summary": plain["summary"]}
     return {"revision": len(state.events), "project": {"name": store.root.name,
             "problem": (store.root / "PROBLEM.md").read_text()[:20000],
-            "demo": (store.root / "DEMO.md").is_file(), "overview": overview_text(store)},
+            "demo": (store.root / "DEMO.md").is_file(), "overview": overview_text(store),
+            "plain": explanation(store, "overview")},
             "campaign": session["campaign"], "budget": session["budget"],
             "claims": claims, "researchers": session["researchers"],
             "last_at": next((row["at"] for row in reversed(journal.entries) if row["at"]), None),

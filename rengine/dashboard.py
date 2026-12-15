@@ -153,7 +153,8 @@ def project_data(store, path, query=None, *, herdr_session=herdr.SESSION):
         return dashboard_model.window_detail(store, store.snapshot(), number, herdr_session=herdr_session)
     if match := CLAIM.fullmatch(path):
         state = store.snapshot()
-        return dashboard_model.claim_detail(state, dashboard_model.Journal(state), match[1])
+        detail = dashboard_model.claim_detail(state, dashboard_model.Journal(state), match[1])
+        return detail and {**detail, "plain": dashboard_model.explanation(store, match[1])}
     if match := EXPERIMENT.fullmatch(path):
         rows = dashboard_model.experiments(dashboard_model.Journal(store.snapshot()))
         index = int(match[1])

@@ -45,12 +45,12 @@ async function open(t, path = '', viewport) {
   return page;
 }
 
-test('lab opens a project and preserves all four views on mobile', async (t) => {
+test('lab opens a project and preserves all five views on mobile', async (t) => {
   const page = await open(t, '', { width: 390, height: 844 });
   assert.equal(await page.locator('.project-row').count(), 2);
   await page.locator('.project-title', { hasText: 'Parity' }).click();
   await page.waitForURL(/p\/parity$/);
-  assert.deepEqual(await page.locator('.nav-item').allTextContents(), ['Overview', 'Reports', 'Library', 'Team']);
+  assert.deepEqual(await page.locator('.nav-item').allTextContents(), ['Overview', 'Results', 'Reports', 'Library', 'Team']);
   await page.getByText('Parity report', { exact: true }).waitFor();
   assert.equal(await page.evaluate(() => document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth), true);
 });
@@ -101,9 +101,9 @@ test('Results filter by latest verdict and window, and Windows counts them', asy
   await page.getByText('No results match').waitFor();
   await page.locator('.chip', { hasText: 'Accepted' }).click();
   await page.waitForURL(/verdict=pass/);
-  await page.locator('.result-line').first().waitFor();
-  assert.equal(await page.locator('.result-line').count(), 1);
-  assert.match(await page.locator('.result-line').textContent(), /by Verifier/);
+  await page.locator('.result-row').first().waitFor();
+  assert.equal(await page.locator('.result-row').count(), 1);
+  assert.match(await page.locator('.result-row').textContent(), /Verifier/);
   await page.goto(`${base}/#/p/parity/windows`);
   await page.locator('.data-table tbody tr').first().waitFor();
   assert.equal(await page.locator('.data-table tbody tr').count(), 1);
@@ -119,7 +119,7 @@ test('Results filter by latest verdict and window, and Windows counts them', asy
   await page.getByRole('link', { name: 'Results of this window' }).click();
   await page.waitForURL(/claims\?window=1/);
   await page.locator('.chip[aria-current="true"]', { hasText: 'Window 1' }).waitFor();
-  assert.equal(await page.locator('.result-line').count(), 1);
+  assert.equal(await page.locator('.result-row').count(), 1);
 });
 
 test('Dependencies show what rests on a result and who reviewed it', async (t) => {

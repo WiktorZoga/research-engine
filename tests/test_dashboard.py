@@ -67,7 +67,7 @@ class DashboardTest(unittest.TestCase):
             create(project, "Fixture")
             with serving(Store(project), project) as url:
                 for path in ("/static/app.js", "/static/views.js", "/static/ui.js", "/static/lab.js",
-                             "/static/reader.js", "/static/team.js", "/static/graph.js", "/static/style.css"):
+                             "/static/reader.js", "/static/team.js", "/static/graph.js", "/static/standing.js", "/static/style.css"):
                     self.assertEqual(status_of(url + path), 200, path)
                 for path in ("/static/../dashboard.py", "/static/%2e%2e/dashboard.py", "/static/index.html",
                              "/static/missing.js", "/vendor/type/../../etc/passwd", "/api/claim/zz",
@@ -146,6 +146,24 @@ class DashboardTest(unittest.TestCase):
 
 
 class ResultFilterTest(unittest.TestCase):
+    def test_explanations_belong_to_the_project_or_one_exact_result(self):
+        import subprocess
+        import sys
+        from rengine.dashboard_model import explanation
+        with tempfile.TemporaryDirectory() as directory:
+            subprocess.run([sys.executable, "-m", "tests.browser.fixture", directory], check=True,
+                           cwd=Path(__file__).resolve().parents[1])
+            root = Path(directory).resolve() / "parity"
+            store = Store(root)
+            self.assertIsNone(explanation(store, "overview"))
+            claim = next(iter(store.snapshot().nodes))
+            (root / "explain").mkdir()
+            (root / "explain" / f"{claim}.md").write_text("# Even squares\n\nFour divides them.\n\nWhy: factor it.\n")
+            (root / "explain" / f"{claim[:8]}.md").write_text("# A prefix names no exact version\n")
+            row = dashboard_model.lab(store, store.snapshot(), agent_rows=[])["claims"][0]
+            self.assertEqual(row["plain"], {"title": "Even squares", "summary": "Four divides them."})
+            self.assertEqual(explanation(store, claim)["body"], "Four divides them.\n\nWhy: factor it.")
+
     def test_claims_carry_latest_verdict_and_window(self):
         import subprocess
         import sys

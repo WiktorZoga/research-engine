@@ -317,7 +317,7 @@ input[type="search"] { width: 220px; }
 .proof, .reading > .section, .note, .paper-section { --bg-math: var(--bg); }
 .theorem { --bg-math: var(--surface); }
 
-.theorem { padding: 18px 22px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-m); border-left: 3px solid var(--tier, var(--line-strong)); }
+.theorem { padding: 18px 22px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-m); }
 .theorem.compact { padding: 12px 14px; margin: 10px 0; }
 .theorem.compact .prose { font-size: 0.9375rem; }
 .theorem-statement { font-family: var(--font-math); }
@@ -665,3 +665,33 @@ input[type="search"] { width: 220px; }
 .dep-edge.is-dim { opacity: 0.1; }
 .dep-focus p { margin: 4px 0; }
 .keystones td:first-child, .keystones td:last-child { white-space: nowrap; }
+
+/* Standing: how far a result is checked, with the same mark everywhere. */
+.standing-mark { display: inline-block; min-width: 1.4em; color: var(--dep-text); font-weight: 700; letter-spacing: -0.08em; }
+.standing-bar { display: flex; gap: 2px; height: 12px; margin-bottom: 12px; }
+.standing-bar span { min-width: 4px; background: var(--dep); }
+.standing-bar .standing-pass { opacity: 0.55; }
+.standing-key { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0 0 10px; padding: 0; }
+.result-rows { list-style: none; margin: 0 0 10px; padding: 0; }
+.result-row { display: grid; grid-template-columns: 1.6em minmax(0, 1fr) auto; gap: 0 10px; align-items: baseline; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.result-row-link { display: grid; grid-template-columns: 5.6em minmax(0, 1fr); gap: 0 10px; align-items: baseline; }
+.result-row .claim-no { color: var(--ink-2); }
+.result-name { font-weight: 500; }
+.result-row-text { font-family: var(--font-math); }
+.result-row-note { color: var(--ink-3); font-size: 0.8125rem; white-space: nowrap; }
+.standing-line { font-weight: 500; }
+
+/* Explanations written for a reader who is not an expert. */
+.plain-words { font-size: 1rem; line-height: 1.6; max-width: 68ch; }
+.plain-words > * + * { margin-top: 0.8em; }
+.plain-words h2, .plain-words h3 { font-size: 1rem; font-weight: 600; margin-top: 1.4em; }
+.plain-note { margin-bottom: 28px; }
+.plain-note, .plain-note .plain-words, .plain-note > h2 { font-family: var(--font-ui); }
+.reading .plain-note > h2 { font-size: 0.9375rem; font-weight: 600; margin: 0 0 8px; }
+@media (max-width: 760px) {
+  .result-row { grid-template-columns: 1.6em minmax(0, 1fr); }
+  .result-row-note { grid-column: 2; }
+  .result-row-link { grid-template-columns: 1fr; }
+}
+.plain-words + .disclosure { margin-top: 12px; }
+.plain-note > .warn-text { margin-bottom: 8px; }

@@ -5,6 +5,8 @@ import {
   when, empty, details, mono, plural, to, projectSlug,
 } from './ui.js';
 import { teamSummary } from './team.js';
+import { reach } from './graph.js';
+import { resultRow, standingBar } from './standing.js';
 
 export const page = (...children) => h('div', { class: 'page' }, ...children);
 const byId = (lab) => new Map(lab.claims.map((claim) => [claim.id, claim]));
@@ -71,7 +73,9 @@ function mentionLinks(node, lab, sources) {
         if (found.length === 1) href = to(`/claims/${found[0].number}`);
       } else if (match[4] && sources.has(match[4])) href = to(`/library/${encodeURIComponent(match[4])}`);
       if (!href) continue;
-      parts.push(value.slice(last, match.index), h('a', { href }, match[0]));
+      // A reader knows results by number, not by the id the agents use.
+      const known = match[2] && claims.find((claim) => claim.id.startsWith(match[2].toLowerCase()));
+      parts.push(value.slice(last, match.index), h('a', { href, title: known ? match[0] : null }, known ? `Result ${known.number}` : match[0]));
       last = match.index + match[0].length;
     }
     if (parts.length) text.replaceWith(...parts, value.slice(last));
@@ -183,15 +187,10 @@ const reportStatus = (report) => ({ unreviewed: 'Not reviewed yet', pass: 'Revie
 const newest = (rows) => rows.slice().sort((a, b) => (b.at || 0) - (a.at || 0));
 
 // ---- overview ------------------------------------------------------------ //
-// Results whose latest review found gaps or rejected them, and results not yet reviewed.
-function attention(lab) {
-  const count = (key) => lab.claims.filter((claim) => (claim.verdict || 'none') === key).length;
-  const items = [['gaps', 'with gaps'], ['fail', 'rejected'], ['none', 'not reviewed']]
-    .filter(([key]) => count(key))
-    .map(([key, label]) => h('a', { href: to(`/claims?verdict=${key}`) }, `${count(key)} ${label}`));
-  if (!items.length) return null;
-  return h('p', { class: 'attention small' }, 'Latest review: ',
-    items.flatMap((item, index) => (index ? [', ', item] : [item])), '.');
+function certified(claims) {
+  const count = claims.filter((claim) => claim.formal.includes('certificate')).length;
+  return h('p', { class: 'small muted' }, count ? `${plural(count, 'result')} carry a Lean certificate. ` : 'None of these results has a Lean certificate. ',
+    'A reviewer here is a model: its verdict is evidence, not proof.');
 }
 
 export async function overview({ lab, detail }) {
@@ -204,25 +203,38 @@ export async function overview({ lab, detail }) {
   const notebook = await detail('/notebook');
   const latest = current(notebook.reports)[0];
   const results = lab.claims.slice().reverse();
+  const plain = lab.project.plain;
+  const overview = lab.project.overview
+    ? linkify(prose(lab.project.overview.replace(/^#\s+.+\n?/, '').replace(/^(#{2,5}) /gm, '#$1 '), 'reading'), lab) : null;
+  const claims = byId(lab);
+  const keys = lab.claims.map((claim) => ({ claim, carried: reach(claims, claim.id, 'dependents').size }))
+    .filter((row) => row.carried).sort((a, b) => b.carried - a.carried || a.claim.number - b.claim.number).slice(0, 5);
 
   return page(
     header(inline(title), {
       meta: [state.kind === 'idle' && working ? null : stateMark(state.kind, state.label), h('span', {}, working ? `${plural(working, 'agent')} working` : 'No agent working'),
         lab.last_at ? h('span', {}, 'Last change ', when(lab.last_at, false, { style: 'ago' })) : null],
-      lead: intro ? h('div', { class: 'lead' }, prose(intro, 'problem'), rest ? details('Full problem', prose(rest, 'problem')) : null) : null,
+      lead: !intro || plain ? null
+        : h('div', { class: 'lead' }, prose(intro, 'problem'), rest ? details('Full problem', prose(rest, 'problem')) : null),
     }),
+    plain ? h('section', { class: 'section', 'aria-labelledby': 's-plain' },
+      h('div', { class: 'section-head' }, h('h2', { id: 's-plain' }, plain.title ? inline(plain.title) : 'In plain words')),
+      linkify(prose(plain.body, 'plain-words'), lab), details('The exact problem', prose(body, 'problem'))) : null,
+    results.length ? section('How far it is checked', standingBar(lab.claims), certified(lab.claims)) : null,
+    keys.length ? section('What the rest depends on', h('ol', { class: 'result-rows' }, keys.map(({ claim, carried }) => resultRow(claim, { carried }))),
+      more(to('/graph'), 'See what rests on what')) : null,
     await teamSummary({ lab, detail }),
     lab.project.overview ? h('section', { class: 'section overview-text', 'aria-labelledby': 's-state' },
       h('div', { class: 'section-head' }, h('h2', { id: 's-state' }, 'State of research')),
       // Its own headings sit one level below the section's.
-      linkify(prose(lab.project.overview.replace(/^#\s+.+\n?/, '').replace(/^(#{2,5}) /gm, '#$1 '), 'reading'), lab)) : null,
+      plain ? details('Read the full account, in technical terms', overview) : overview) : null,
     section('Latest report', latest
       ? h('div', { class: 'report-teaser' },
         h('a', { class: 'report-title', href: to(`/reports/${latest.id}`) }, inline(latest.title)),
         h('p', { class: 'meta-line small' }, byline(latest) ? h('span', {}, byline(latest)) : null, when(latest.at), h('span', {}, reportStatus(latest))),
         latest.next_steps?.length ? h('div', {}, h('p', { class: 'label' }, 'Next'), h('ul', { class: 'plain-list' }, latest.next_steps.map((step) => h('li', {}, inline(step))))) : null)
       : h('p', { class: 'muted' }, notebook.pending?.length ? 'A session report is pending.' : 'No report yet. Researchers write one at the end of a session.')),
-    results.length ? section('Results', attention(lab), h('ol', { class: 'result-lines' }, results.slice(0, 8).map(resultLine)),
+    results.length ? section('Newest results', h('ol', { class: 'result-rows' }, results.slice(0, 8).map((claim) => resultRow(claim))),
       results.length > 8 ? more(to('/claims'), `All ${results.length} results`) : null) : null,
     h('p', { class: 'technical small muted' },
       [['All results', '/claims'], ['Dependencies', '/graph'], ['Windows', '/windows'], ['Experiments', '/experiments'], ['History', '/activity']]

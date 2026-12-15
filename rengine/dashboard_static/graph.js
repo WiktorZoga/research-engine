@@ -112,6 +112,7 @@ function focusPanel(claim, byId) {
   const names = reviewersOf(claim);
   return h('section', { class: 'needs dep-focus', 'aria-live': 'polite' },
     h('h2', {}, `Result ${claim.number}: ${VERDICT[verdictOf(claim)][0].toLowerCase()}`),
+    claim.plain?.title ? h('p', {}, h('strong', {}, inline(claim.plain.title))) : null,
     h('p', {}, inline(statementSummary(claim.statement), 'clamp-3')),
     h('p', { class: 'small' }, below.size ? `Rests on ${plural(below.size, 'result')}. ` : 'Rests on no other result here. ',
       above.size ? `If it is wrong, ${plural(above.size, 'result')} built on it ${above.size === 1 ? 'needs' : 'need'} a new proof. ` : 'Nothing is built on it yet. ',
