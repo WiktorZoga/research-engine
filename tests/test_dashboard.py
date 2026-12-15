@@ -143,3 +143,35 @@ class DashboardTest(unittest.TestCase):
                 claim = get(f"{url}/api/claim/{key}")
                 self.assertEqual(claim["proof"], content["proof"])
                 self.assertEqual(claim["status"], "agent_verified")
+
+
+class ResultFilterTest(unittest.TestCase):
+    def test_claims_carry_latest_verdict_and_window(self):
+        import subprocess
+        import sys
+        with tempfile.TemporaryDirectory() as directory:
+            subprocess.run([sys.executable, "-m", "tests.browser.fixture", directory], check=True,
+                           cwd=Path(__file__).resolve().parents[1])
+            store = Store(Path(directory) / "parity")
+            lab = dashboard_model.lab(store, store.snapshot(), agent_rows=[])
+            [claim] = lab["claims"]
+            self.assertEqual((claim["verdict"], claim["reviewer"], claim["window"]), ("pass", "Verifier", 1))
+            [window] = lab["windows"]
+            self.assertEqual(window["number"], 1)
+            self.assertEqual(window["results"], 1)
+            self.assertEqual(window["verdicts"], {"pass": 1, "gaps": 0, "fail": 0, "none": 0})
+
+    def test_overlapping_report_windows_merge(self):
+        state = type("State", (), {})()
+        reports = [{"window": {"from": 10, "to": 50}}, {"window": {"from": 10, "to": 70}},
+                   {"window": {"from": 60, "to": 90}}, {"window": {"from": 200, "to": 260}},
+                   {"window": {"from": 300, "to": 300}}, {"window": None}]
+        original = dashboard_model.knowledge.notebook
+        dashboard_model.knowledge.notebook = lambda _: {"reports": reports}
+        try:
+            spans = dashboard_model.windows(state)
+        finally:
+            dashboard_model.knowledge.notebook = original
+        self.assertEqual(spans, [{"from": 10, "to": 90, "number": 1}, {"from": 200, "to": 260, "number": 2}])
+        self.assertEqual(dashboard_model.window_of(spans, 230), 2)
+        self.assertIsNone(dashboard_model.window_of(spans, 150))

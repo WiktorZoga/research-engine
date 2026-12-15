@@ -89,7 +89,44 @@ def review_row(event, when=None):
             **actor(event), **(when or {})}
 
 
-def claim_rows(state, journal):
+def windows(state):
+    """Research windows, read from the windows that published reports record.
+
+    Reports of one window share its start; the window ends at its last report.
+    """
+    spans = {}
+    for report in knowledge.notebook(state)["reports"]:
+        span = report.get("window") or {}
+        start, end = span.get("from"), span.get("to")
+        if isinstance(start, (int, float)) and isinstance(end, (int, float)) and end > start:
+            spans[start] = max(spans.get(start, end), end)
+    rows = []
+    for start, end in sorted(spans.items()):
+        if rows and start < rows[-1]["to"]:
+            rows[-1]["to"] = max(rows[-1]["to"], end)
+        else:
+            rows.append({"from": start, "to": end})
+    for number, row in enumerate(rows, 1):
+        row["number"] = number
+    return rows
+
+
+def window_of(spans, at):
+    if at is None:
+        return None
+    return next((row["number"] for row in spans if row["from"] <= at <= row["to"]), None)
+
+
+def latest_review(state, key):
+    """The newest supervised review of a claim: its verdict and who gave it."""
+    items = supervised.reviews(state, key)
+    if not items:
+        return None, None
+    return items[-1]["review"]["verdict"], items[-1]["reviewer"]
+
+
+def claim_rows(state, journal, spans=None):
+    spans = windows(state) if spans is None else spans
     rows = []
     dependents = {}
     for key, node in state.nodes.items():
@@ -99,6 +136,7 @@ def claim_rows(state, journal):
         key = row["id"]
         meta = journal.claims.get(key, {})
         reviews = [review_row(item, journal.evidence_times.get(id(item))) for item in row["proof_review"]]
+        verdict, reviewer = latest_review(state, key)
         rows.append({
             "id": key, "number": meta.get("number"), "statement": row["statement"],
             "has_proof": bool(row["proof"]), "status": row["status"],
@@ -111,6 +149,8 @@ def claim_rows(state, journal):
             "reviews": [{key: review[key] for key in ("kind", "passed", "verdict", "model",
                                                        "family")} for review in reviews],
             "supervised": [item["review"]["verdict"] for item in row.get("supervised_reviews", [])],
+            "verdict": verdict, "reviewer": reviewer,
+            "window": window_of(spans, meta.get("at")),
             "experiments": len(row["experiments"]),
             "formal": [item["kind"] for item in row["formal_evidence"]],
             "refutation": (row["refutation"] or {}).get("reason"),
@@ -188,15 +228,26 @@ def overview_text(store):
 def lab(store, state, *, agent_rows=None, herdr_session=herdr.SESSION):
     session = inspection.activity(store, state, agent_rows=agent_rows, herdr_session=herdr_session)
     journal = Journal(state)
+    spans = windows(state)
+    claims = claim_rows(state, journal, spans)
     return {"revision": len(state.events), "project": {"name": store.root.name,
             "problem": (store.root / "PROBLEM.md").read_text()[:20000],
             "demo": (store.root / "DEMO.md").is_file(), "overview": overview_text(store)},
             "campaign": session["campaign"], "budget": session["budget"],
-            "claims": claim_rows(state, journal), "researchers": session["researchers"],
+            "claims": claims, "researchers": session["researchers"],
             "last_at": next((row["at"] for row in reversed(journal.entries) if row["at"]), None),
             "experiments": [{key: value for key, value in row.items() if key not in {"source", "stdout"}}
                             for row in experiments(journal)],
-            "citations": citations(state, journal)}
+            "citations": citations(state, journal),
+            "windows": [window_row(row, claims) for row in spans]}
+
+
+def window_row(span, claims):
+    """What one window produced: results by their latest supervised verdict."""
+    mine = [claim for claim in claims if claim["window"] == span["number"]]
+    verdicts = Counter(claim["verdict"] or "none" for claim in mine)
+    return {**span, "minutes": round((span["to"] - span["from"]) / 60), "results": len(mine),
+            "verdicts": {key: verdicts.get(key, 0) for key in ("pass", "gaps", "fail", "none")}}
 
 
 def history(state):

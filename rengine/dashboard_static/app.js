@@ -17,6 +17,7 @@ const NAV = [
 ];
 const LINKED = [
   { path: 'claims', label: 'Results', view: views.results, detail: views.claim, under: 'overview' },
+  { path: 'windows', label: 'Windows', view: views.windowsView, under: 'overview' },
   { path: 'experiments', label: 'Experiments', view: views.experiments, detail: views.experiment, under: 'overview' },
   { path: 'activity', label: 'History', view: views.activity, under: 'sessions' },
 ];

@@ -95,3 +95,20 @@ test('Library renders project Markdown and Sessions shows live status and checkp
   await page.getByRole('link', { name: 'Diagnostic history' }).click();
   await page.getByRole('heading', { name: 'Diagnostic history' }).waitFor();
 });
+
+test('Results filter by latest verdict and window, and Windows counts them', async (t) => {
+  const page = await open(t, 'p/parity/claims?verdict=gaps');
+  await page.getByText('No results match').waitFor();
+  await page.locator('.chip', { hasText: 'Accepted' }).click();
+  await page.waitForURL(/verdict=pass/);
+  await page.locator('.result-line').first().waitFor();
+  assert.equal(await page.locator('.result-line').count(), 1);
+  assert.match(await page.locator('.result-line').textContent(), /by Verifier/);
+  await page.goto(`${base}/#/p/parity/windows`);
+  await page.locator('.data-table tbody tr').first().waitFor();
+  assert.equal(await page.locator('.data-table tbody tr').count(), 1);
+  await page.getByRole('link', { name: 'Window 1' }).click();
+  await page.waitForURL(/claims\?window=1/);
+  await page.locator('.chip[aria-current="true"]', { hasText: 'Window 1' }).waitFor();
+  assert.equal(await page.locator('.result-line').count(), 1);
+});

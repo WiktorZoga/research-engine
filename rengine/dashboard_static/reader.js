@@ -33,7 +33,8 @@ export function resultLine(claim) {
   return h('li', { class: 'result-line' },
     h('a', { href: to(`/claims/${claim.number}`) }, h('span', { class: 'claim-no' }, `Result ${claim.number}`)),
     h('span', { class: 'result-standing' }, level(claim.status).label,
-      claim.supervised?.at(-1) === 'pass' ? ' · supervised model review passed' : claim.supervised?.length ? ` · supervised review: ${claim.supervised.at(-1)}` : ''),
+      claim.supervised?.at(-1) === 'pass' ? ' · supervised model review passed' : claim.supervised?.length ? ` · supervised review: ${claim.supervised.at(-1)}` : '',
+      claim.reviewer ? h('span', { class: 'result-reviewer' }, ` by ${claim.reviewer}`) : null),
     inline(statementSummary(claim.statement), 'result-text clamp-3'));
 }
 
@@ -173,6 +174,17 @@ const reportStatus = (report) => ({ unreviewed: 'Not reviewed yet', pass: 'Revie
 const newest = (rows) => rows.slice().sort((a, b) => (b.at || 0) - (a.at || 0));
 
 // ---- overview ------------------------------------------------------------ //
+// Results whose latest review found gaps or rejected them, and results not yet reviewed.
+function attention(lab) {
+  const count = (key) => lab.claims.filter((claim) => (claim.verdict || 'none') === key).length;
+  const items = [['gaps', 'with gaps'], ['fail', 'rejected'], ['none', 'not reviewed']]
+    .filter(([key]) => count(key))
+    .map(([key, label]) => h('a', { href: to(`/claims?verdict=${key}`) }, `${count(key)} ${label}`));
+  if (!items.length) return null;
+  return h('p', { class: 'attention small' }, 'Latest review: ',
+    items.flatMap((item, index) => (index ? [', ', item] : [item])), '.');
+}
+
 export async function overview({ lab, detail }) {
   const title = problemTitle(lab.project.problem, lab.project.name);
   const body = (lab.project.problem || '').replace(/^#\s+.+$/m, '').trim();
@@ -200,10 +212,10 @@ export async function overview({ lab, detail }) {
         h('p', { class: 'meta-line small' }, byline(latest) ? h('span', {}, byline(latest)) : null, when(latest.at), h('span', {}, reportStatus(latest))),
         latest.next_steps?.length ? h('div', {}, h('p', { class: 'label' }, 'Next'), h('ul', { class: 'plain-list' }, latest.next_steps.map((step) => h('li', {}, inline(step))))) : null)
       : h('p', { class: 'muted' }, notebook.pending?.length ? 'A session report is pending.' : 'No report yet. Researchers write one at the end of a session.')),
-    results.length ? section('Results', h('ol', { class: 'result-lines' }, results.slice(0, 8).map(resultLine)),
+    results.length ? section('Results', attention(lab), h('ol', { class: 'result-lines' }, results.slice(0, 8).map(resultLine)),
       results.length > 8 ? more(to('/claims'), `All ${results.length} results`) : null) : null,
     h('p', { class: 'technical small muted' },
-      [['All results', '/claims'], ['Experiments', '/experiments'], ['History', '/activity']]
+      [['All results', '/claims'], ['Windows', '/windows'], ['Experiments', '/experiments'], ['History', '/activity']]
         .map(([label, path]) => h('a', { href: to(path) }, label))));
 }
 
