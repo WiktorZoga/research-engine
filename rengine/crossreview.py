@@ -26,10 +26,11 @@ def config(root):
     return entry
 
 
-def prompt():
+def prompt(claim):
     skill = files("rengine").joinpath("skills", "math-review", "SKILL.md").read_text(encoding="utf-8")
     body = skill.split("-->", 1)[1].strip() if "-->" in skill else skill
-    return instructions_for("native_cross_reviewer") + "\n\n## Review procedure\n\n" + body + "\n"
+    text = instructions_for("native_cross_reviewer") + "\n\n## Review procedure\n\n" + body + "\n"
+    return text.replace("CLAIM", claim)  # The packet's real name, not the placeholder of the roles.
 
 
 def allowance(store, entry, outside_window):
@@ -69,7 +70,7 @@ def run(store, claim, *, outside_window=False, runner=subprocess.run):
         supervised.export(store, claim, packet)
         allowance(store, entry, outside_window)
         try:
-            result = runner(argv(entry["command"], workdir, packet, output), input=prompt(), cwd=workdir,
+            result = runner(argv(entry["command"], workdir, packet, output), input=prompt(claim), cwd=workdir,
                             capture_output=True, text=True, timeout=entry["timeout_minutes"] * 60)
         except FileNotFoundError as error:
             raise ValueError(f"Cannot start the cross reviewer: {error.filename} is not installed") from error

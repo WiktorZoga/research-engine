@@ -14,8 +14,8 @@ from rengine.store import Store
 AGENT = textwrap.dedent('''
     import pathlib, sys
     prompt = sys.stdin.read()
-    assert "# Pass" in prompt and "CLAIM.input.md" in prompt
     packets = list(pathlib.Path.cwd().glob("*.input.md"))
+    assert "# Pass" in prompt and packets[0].name in prompt and "CLAIM" not in prompt
     assert len(packets) == 1 and "## Candidate" in packets[0].read_text()
     reply = pathlib.Path(__file__).with_name("reply.txt").read_text()
     pathlib.Path(sys.argv[1]).write_text(reply)

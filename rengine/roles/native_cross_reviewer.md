@@ -14,3 +14,6 @@ Follow the review procedure below. Your whole reply is the review, in
 Markdown. Its first line is exactly `# Pass`, `# Gaps` or `# Fail`. Then list
 each finding at its earliest affected step with what would close it, what you
 checked or recomputed, and what you did not check.
+
+If you cannot read the file, reply only `No review: ` and the reason, without a
+verdict line. A verdict is about the mathematics.
