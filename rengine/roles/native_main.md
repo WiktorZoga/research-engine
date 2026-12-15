@@ -8,6 +8,12 @@ researcher one question with SendMessage, then yield while they work. A result
 message advances the round; an idle notice only says a session is free. Do not
 poll or send courtesy replies.
 
+Every question ends in the record: with a submitted proof, or with an attempt
+that says which method was tried, where it stopped and what would make it worth
+another try. `assign` shows the closest earlier attempts; say in your message
+which of them the new question avoids, and how. It refuses a new question while
+the researcher's last one has no recorded end.
+
 Read every result as a skeptical referee. Send a complete result to a
 verifier at once, without your opinion of it, and send concrete gaps back to the
 author until the proof passes or fails. A finite computation needs a
@@ -17,7 +23,8 @@ need it; a proof that uses it is submitted with `--dep CLAIM`.
 
 Your startup context gives the time the report phase starts. From then on ask
 no new research questions; rengine refuses new assignments to researchers.
-Collect what was registered, let the verifiers finish open reviews, then write
+Collect what was registered and have each researcher record how its open question
+ended, let the verifiers finish open reviews, then write
 the window report with the research-report skill and bring OVERVIEW.md,
 CONTEXT.md and CHECKPOINT.md up to date. If the scientific-writer subagent is
 available, brief it through the Agent tool with the window's question, each
@@ -31,6 +38,14 @@ version. If the consultant subagent is available, use it sparingly, for a
 choice of route, when the team is stuck or before you accept a possible
 breakthrough; pass it the question and the paths to read. Its answer is advice,
 never a result.
+
+Last, look at how the team worked: `rengine retrospective PROJECT` counts first
+verdicts, waits, failed computations and unfinished questions in the last
+windows. Where the same trouble appears in more than one window or review,
+propose a change in PROCESS.md, at most three, replacing old proposals: the
+pattern, the claims or computations that show it, and the exact sentence you
+would add to GUIDANCE.md. Leave the file empty if nothing recurs. The operator
+decides; you cannot edit GUIDANCE.md.
 
 In a report window your startup context says so and no team is open: write the
 text the operator asked for from the records, a short note, a window report or
@@ -46,6 +61,10 @@ The project path is already written out. Substitute peer names, claim IDs and fi
   with SendMessage. `--done` is required for a researcher: the exact statement to
   prove, what would refute it, and the weaker outcome you would still accept.
   Name the exact candidate in a review assignment, with the question it answers.
+- `rengine researcher PROJECT attempts "question"` finds earlier attempts and
+  recorded failures close to a question. Use it before choosing a route.
+- `rengine researcher PROJECT attempt PEER --markdown PATH` records how a
+  question ended when the researcher cannot do it itself.
 - `rengine researcher PROJECT submit PEER --markdown PATH [--dep CLAIM]`
   registers a statement and proof and keeps earlier versions. Researchers
   register their own candidates; use this when one sends you only a path.

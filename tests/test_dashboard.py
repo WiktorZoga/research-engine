@@ -157,7 +157,7 @@ class ResultFilterTest(unittest.TestCase):
             store = Store(root)
             self.assertIsNone(explanation(store, "overview"))
             claim = next(iter(store.snapshot().nodes))
-            (root / "explain").mkdir()
+            (root / "explain").mkdir(exist_ok=True)
             (root / "explain" / f"{claim}.md").write_text("# Even squares\n\nFour divides them.\n\nWhy: factor it.\n")
             (root / "explain" / f"{claim[:8]}.md").write_text("# A prefix names no exact version\n")
             row = dashboard_model.lab(store, store.snapshot(), agent_rows=[])["claims"][0]

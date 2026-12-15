@@ -253,7 +253,8 @@ def peer_name(store, peer):
 def settings(store, peer, window_id):
     command = [sys.executable, "-m", "rengine.cli", "lab", str(store.root), "native-guard", peer, window_id]
     allow = ["ListAgents", "SendMessage"]
-    protected = ("events/**", "proofs/**", "reports/published/**", "runtime/**", ".git/**", ".claude/**", ".agents/**", "project.toml", "PROBLEM.md")
+    protected = ("events/**", "proofs/**", "reports/published/**", "runtime/**", ".git/**", ".claude/**", ".agents/**", "project.toml", "PROBLEM.md",
+                 "GUIDANCE.md")
     # Claude Code applies Edit(path) rules to every file-editing tool, Write included.
     deny = [f"Edit(./{path})" for path in protected]
     # Main works in the project root. The other sessions work in their worktrees and name the
@@ -265,6 +266,7 @@ def settings(store, peer, window_id):
     if peer == "main":
         allow += [f"Bash(rengine {verb} {project} {operation} *)" for verb, operation in (
             ("researcher", "assign"), ("researcher", "submit"), ("researcher", "experiment"),
+            ("researcher", "attempt"), ("researcher", "attempts"),
             ("review", "export"), ("review", "record"),
             ("report", "--publish"), ("knowledge", "save"),
         )]
@@ -273,14 +275,16 @@ def settings(store, peer, window_id):
         allow.append(f"Bash(rengine review {project} cross *)")
         deny.append(f"Bash(rengine review {project} cross *--outside-window*)")
         allow += [f"Bash(rengine claim {project} *)", f"Bash(rengine report {project} --latest)",
-                  f"Bash(rengine status {project})"]
+                  f"Bash(rengine status {project})", f"Bash(rengine retrospective {project})"]
     else:
         # Researchers and the verifier compute for themselves, only in the isolated runner.
         allow += [f"Bash(rengine researcher {project} experiment {peer} --own-worktree *)",
                   f"Bash(rengine researcher {project} feedback {peer})"]
         if role(peer) == "researcher":
             # Researchers register their own candidates; review stays with the verifiers.
-            allow.append(f"Bash(rengine researcher {project} submit {peer} --markdown *)")
+            allow += [f"Bash(rengine researcher {project} submit {peer} --markdown *)",
+                      f"Bash(rengine researcher {project} attempt {peer} --markdown *)",
+                      f"Bash(rengine researcher {project} attempts *)"]
     # Only the configured subagents: other types would ask, and asking is refused. The hook counts calls.
     allow += [f"Agent({kind})" for kind in agent_types(budget(store), peer)]
     return {
@@ -456,6 +460,11 @@ def launch_argv(store, peer, window):
                     f"this window. {AGENT_NOTES[kind]}")
     if peer == "main":
         context += "\n" + synthesis.report_language_instruction(store.root) + synthesis.exemplar_instruction(store.root)
+        if "report" not in window:
+            context += synthesis.explanation_instruction(store.root, window["started"])
+    guidance = store.root / "GUIDANCE.md"
+    if guidance.is_file() and (text := guidance.read_text().strip()):
+        context += f"\nThe operator's standing guidance for this project:\n{text[:4000]}"
     argv = client_command(role_text(store, peer), peer_name(store, peer), row["model"], context)
     if effort := window.get("effort", {}).get(peer):
         argv += ["--effort", effort]

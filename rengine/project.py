@@ -34,6 +34,9 @@ def load(root):
     language = config.get("report_language")
     if language is not None and (not isinstance(language, str) or not language.strip() or not language.isprintable()):
         raise ValueError("Set report_language to a language name")
+    plain = config.get("explain_language")
+    if plain is not None and (not isinstance(plain, str) or not plain.strip() or not plain.isprintable()):
+        raise ValueError("Set explain_language to a language name")
     policy = config.get("tools", {})
     if (not isinstance(policy, dict)
             or any(type(policy[key]) is not bool for key in policy.keys() & {

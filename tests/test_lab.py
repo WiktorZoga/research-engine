@@ -9,7 +9,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from rengine import dashboard_model, native, researcher
+from rengine import attempts, dashboard_model, native, researcher, retrospective, synthesis
 from rengine.store import Store
 
 
@@ -63,6 +63,7 @@ class LabTest(unittest.TestCase):
         self.assertFalse(researcher.usable(self.store.snapshot(), other))
         report = self.root / "report.md"
         report.write_text(f"# Report\n\nChecked the [result](claim:{claim}).")
+        self.explain()
         identifier = self.cli("report", self.project, "--publish", report)
         self.assertEqual(self.cli("report", self.project, "--publish", report), identifier)
         self.assertEqual(self.cli("report", self.project, "--latest"), report.read_text())
@@ -96,7 +97,7 @@ class LabTest(unittest.TestCase):
                          "Check parity before extending the claim.")
         path = worktree / "check.py"
         path.write_text("print(3 * 7)\n")
-        with patch("rengine.researcher.run_agent_python", return_value={"outcome": "ok"}) as runner:
+        with patch("rengine.researcher.run_agent", return_value={"outcome": "ok"}) as runner:
             researcher.experiment(self.store, "researcher-1", path, seed=7, scope="Multiply", method="exact", own_worktree=True)
             self.assertEqual(runner.call_args.args[0], path.read_text())
             self.assertEqual(runner.call_args.kwargs["seed"], 7)
@@ -191,6 +192,62 @@ class LabTest(unittest.TestCase):
             argv = native.client_command("role", "name", "opus", "context")
         self.assertIn("CLAUDE_CODE_SIMPLE", argv)
         self.assertNotIn("CLAUDE_CONFIG_DIR", argv)
+
+    def explain(self):
+        path = self.project / synthesis.explanation_path(self.window["started"])
+        path.parent.mkdir(exist_ok=True)
+        path.write_text("# Nic nowego\n\n" + "To okno nie przyniosło nowego wyniku. " * 8)
+
+    def attempt(self, outcome="blocked", obstacle="The induction needs a rectangle of width two.", retry="A width-two base case is proved."):
+        path = researcher.workspace(self.store, "researcher-1") / "attempt.md"
+        path.write_text("\n\n".join(["## Question", "Does parity extend to rectangles?", "## Method", "Induction on the width.",
+                                    "## Outcome", outcome, "## Obstacle", obstacle, "## Retry when", retry]))
+        return path
+
+    def test_a_question_ends_in_the_record_before_the_next_one_and_is_recalled(self):
+        assign = ("researcher", self.project, "assign", "researcher-1")
+        self.cli(*assign, "Does parity extend to rectangles?", "--done", "A proof or a counterexample.")
+        self.cli(*assign, "Another question.", "--done", "A proof.", success=False)
+        with self.assertRaisesRegex(ValueError, "names its obstacle"):
+            attempts.record(self.store, "researcher-1", self.attempt(retry="None"))
+        with self.assertRaisesRegex(ValueError, "--claim"):
+            attempts.record(self.store, "researcher-1", self.attempt("proved"))
+        with self.assertRaisesRegex(ValueError, "five sections"):
+            attempts.read("## Question\nOnly this")
+        self.cli("researcher", self.project, "attempt", "researcher-1", "--markdown", self.attempt())
+        self.cli("researcher", self.project, "attempt", "researcher-1", "--markdown", self.attempt())
+        self.assertEqual(len(attempts.rows(self.store.snapshot())), 1)
+        self.cli(*assign, "Does parity extend to rectangles of width two?", "--done", "A proof.")
+        recalled = researcher.feedback(self.store, "researcher-1")["tried_before"]
+        self.assertIn("Retry when: A width-two base case is proved.", recalled[0])
+        process = retrospective.windows(self.store, self.store.snapshot())[-1]
+        self.assertEqual((process["questions"], process["questions_with_an_end"]), (2, 1))
+
+    def test_failures_in_the_notes_are_recalled_and_tex_bars_do_not_split_cells(self):
+        (self.project / "knowledge" / "REFUTED.md").write_text(
+            "# Refuted\n\n## 1. Routes\n\n| Statement | Why |\n| :-- | --- |\n| Parity of $P(A|K)$ on rectangles | A \\| B at width 3 |\n")
+        self.assertEqual(attempts.earlier(self.project), [{"title": "Parity of $P(A|K)$ on rectangles", "section": "1. Routes",
+                                                          "details": [["Why", "A \\| B at width 3"]]}])
+        self.assertTrue(attempts.related(self.store, self.store.snapshot(), "parity of rectangles"))
+
+    def test_a_window_report_waits_for_the_plain_explanation(self):
+        config = self.project / "project.toml"
+        config.write_text('explain_language = "Polish"\n' + config.read_text())
+        report = self.project / "REPORT.md"
+        report.write_text("# Report\n\nNothing new.")
+        self.cli("report", self.project, "--publish", report, success=False)
+        path = self.project / synthesis.explanation_path(self.window["started"])
+        self.assertIn(f"write {synthesis.explanation_path(self.window['started'])} in Polish",
+                      " ".join(native.launch_argv(self.store, "main", self.window)))
+        self.explain()
+        self.cli("report", self.project, "--publish", report)
+        self.assertEqual(dashboard_model.window_detail(self.store, self.store.snapshot(), agent_rows=[])["plain"]["title"], "Nic nowego")
+
+    def test_the_operators_guidance_reaches_every_session_and_no_session_edits_it(self):
+        (self.project / "GUIDANCE.md").write_text("Try the smallest case first.")
+        for peer in ("main", "researcher-1", "verifier"):
+            self.assertIn("Try the smallest case first.", " ".join(native.launch_argv(self.store, peer, self.window)))
+            self.assertIn("Edit(./GUIDANCE.md)", native.settings(self.store, peer, self.window["id"])["permissions"]["deny"])
 
     def configure(self, text):
         config = self.project / "project.toml"
@@ -312,6 +369,7 @@ class LabTest(unittest.TestCase):
     def test_a_report_published_after_the_window_starts_its_own_report_unless_it_revises_one(self):
         report = self.root / "report.md"
         report.write_text("# Research report\n\nNothing was proved.")
+        self.explain()
         first = self.cli("report", self.project, "--publish", report)
         path = self.store.runtime / native.BUDGET
         path.write_text(json.dumps({**json.loads(path.read_text()), "stopped": True}))

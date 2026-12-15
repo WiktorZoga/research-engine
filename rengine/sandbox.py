@@ -18,29 +18,41 @@ SEATBELT = """(version 1)
 (allow file-read* (literal "/") (literal "/dev/null") (literal "/dev/random") (literal "/dev/urandom"){paths})
 (allow file-write-data (literal "/dev/null"))
 """
+TOOLCHAIN = Path("/Library/Developer/CommandLineTools")
 
 
-def seatbelt(work, argv):
+def seatbelt(work, argv, build=False):
     work = Path(work).resolve()
     argv = [str(work / item[6:]) if item.startswith("/work/") else item for item in argv]
     readable = [work, "/usr/lib", "/usr/share", "/usr/bin", "/bin", "/System", "/Library/Apple",
                 "/Library/Developer/CommandLineTools", "/private/var/db/dyld",
                 "/opt/homebrew/Cellar", "/opt/homebrew/opt", "/opt/homebrew/lib", sys.base_prefix]
     paths = "".join(f" (subpath {json.dumps(str(path))})" for path in readable)
-    return ["/usr/bin/sandbox-exec", "-p", SEATBELT.format(paths=paths), "/usr/bin/env", "-i",
+    profile = SEATBELT.format(paths=paths)
+    if build:  # the compiler starts its linker and writes only next to the source
+        profile += f"(allow process-fork)\n(allow file-write* (subpath {json.dumps(str(work))}))\n"
+    return ["/usr/bin/sandbox-exec", "-p", profile, "/usr/bin/env", "-i", f"TMPDIR={work}",
             "PATH=/usr/bin:/bin", "HOME=/var/empty", "LANG=C.UTF-8", *argv]
 
 
-def command(work, argv):
+def compiler():
+    """The C compiler and its fixed options, called directly: the /usr/bin shims need more of the disk."""
     if MACOS:
-        return seatbelt(work, argv)
+        return [str(TOOLCHAIN / "usr/bin/clang"), "-isysroot", str(TOOLCHAIN / "SDKs/MacOSX.sdk")]
+    return ["/usr/bin/cc"]
+
+
+def command(work, argv, build=False):
+    """The jailed command. build lets a compiler write in the work directory; nothing else changes."""
+    if MACOS:
+        return seatbelt(work, argv, build)
     wrapper = shutil.which("bwrap")
     if wrapper is None:
         raise RuntimeError("bubblewrap is required")
     args = [wrapper, "--die-with-parent", "--unshare-user", "--unshare-pid",
             "--unshare-ipc", "--unshare-uts", "--unshare-net", "--proc", "/proc", "--dev", "/dev",
             "--tmpfs", "/tmp", "--dir", "/home", "--dir", "/home/agent",
-            "--ro-bind", str(work), "/work", "--chdir", "/work"]
+            "--bind" if build else "--ro-bind", str(work), "/work", "--chdir", "/work"]
     for path in ("/usr", "/bin", "/lib", "/lib64"):
         if Path(path).exists():
             args += ["--ro-bind", path, path]
@@ -54,16 +66,16 @@ def resident(pid):
     return int(row) * 1024 if row else 0
 
 
-def capture(argv, timeout, stop, on_chunk, *, environment=None, memory=None):
+def capture(argv, timeout, stop, on_chunk, *, environment=None, memory=None, errors=False):
     """Bound wall time and give the caller a chance to halt on streamed signals.
 
     memory is for macOS, which has no resource scope: the process is killed within about
-    a quarter of a second of passing it.
+    a quarter of a second of passing it. errors adds standard error to the output.
     """
     env = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", **(environment or {})}
     with selectors.DefaultSelector() as selector:
         with subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                              stderr=subprocess.DEVNULL, env=env, start_new_session=True) as child:
+                              stderr=subprocess.STDOUT if errors else subprocess.DEVNULL, env=env, start_new_session=True) as child:
             selector.register(child.stdout, selectors.EVENT_READ)
             deadline = time.monotonic() + timeout
             size, measured = 0, 0.0

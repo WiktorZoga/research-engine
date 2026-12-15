@@ -266,6 +266,31 @@ corrected report published later joins its original only with
 language) before the first section of `project.toml` makes Main write reports in
 that language.
 
+## What was tried
+
+Every question to a researcher ends in the journal: with a submitted proof, or
+with an **attempt**, a short record of the question, the method, the outcome, the
+obstacle and what would make it worth another try. `rengine researcher PROJECT
+assign` refuses a new question while the last one has no recorded end, and shows
+the closest earlier attempts; the researcher sees them too. The tables in
+`knowledge/REFUTED.md` are searched along with them. The dashboard lists both
+under **Results › What was tried**. An attempt is its author's account, not
+evidence.
+
+## The end of a window
+
+Main cannot publish a window's first report before it has written
+`explain/window-N.md`, a half-page account in plain words. It opens the window's
+page in the dashboard. `explain_language = "Polish"`, before the first section of
+`project.toml`, sets its language; without it the report language applies.
+
+`rengine retrospective PROJECT` counts first verdicts, waits for a review, failed
+computations and questions without an end in the last five windows. Main reads
+it and may propose changes to the team's instructions in `PROCESS.md`, which the
+window's page shows. Only the operator adopts one, by adding a sentence to
+`GUIDANCE.md`; every session started afterwards reads that file, and no research
+session can edit it.
+
 ## Recording a round
 
 Main updates the context and checkpoint and tells the operator which files to

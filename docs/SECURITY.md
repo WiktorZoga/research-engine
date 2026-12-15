@@ -52,6 +52,11 @@ script does not run. A shared limit for all computations can be set with the
 `~/.config/systemd/user/`. `rengine doctor .` checks network isolation and user
 scopes.
 
+On macOS the jail is a `sandbox-exec` profile that allows one process, no
+network and no writes, and the engine watches its memory. A C program is compiled
+in the same jail, where the compiler may also start its linker and write next
+to the source; the compiled program then runs under the usual limits.
+
 `lean-check` runs a trusted runner with host access. Give it only sources the
 operator has checked.
 

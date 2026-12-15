@@ -19,7 +19,8 @@ PREVIOUS = {
                         "56c0d73f71e641792695f3201c32e4579d6ac2de41768f959176480ec6e76230"},
     "math-experiment": {"e081858d5c1c26d64972f9518e4e533ba949487943db33814b880a5ec1f3e10e",
                         "532fd05d2d05119542905ee9d88e262400d826431bc2354e95a095bb47957131",
-                    "17769bedaaaecbec3541f0257bc258a133e1d187d971277c1e084d287905ac53"},
+                    "17769bedaaaecbec3541f0257bc258a133e1d187d971277c1e084d287905ac53",
+                        "e4eed49f4d9aeaf3f5e4d718e9bc34021ffc670fcef3bf8800c4b2fb636d3f0f"},
     "math-review": {"b0d62cbe2261d33cd41b231eb22b68346538dc66eba5c0cb140d6b0e8f74e473",
                     "a46c45dc991878bdc1440cd4b272dabc7f670828e83026569ed826d6fd4b271f",
                     "8197d8a4f78a14fa3d42e772cbc3198cef90a742e50f955dc8b7025029caa569",
@@ -28,7 +29,8 @@ PREVIOUS = {
                         "9d9bcf45dc618ccf6f9261776261848fe33833764dee0d5e3ebbe5d1e4407b49",
                         "ce5590d541b469a704c31e20545c15310627bb6d29824269c52f794bb98361c0",
                         "4dbf6abc00f2981bbc64ddbc732e4c659845bc68697048cb49fff951340fa679",
-                        "28de9d53dc462dd4e28723b5c90fd4e7fa5ccdce07c3e89c40ead875d283cc0c"},
+                        "28de9d53dc462dd4e28723b5c90fd4e7fa5ccdce07c3e89c40ead875d283cc0c",
+                        "4058b26867e61203d2f9791ac8f6f4fe33a1f69022b5c90cc86c58967bc9caec"},
 }
 
 

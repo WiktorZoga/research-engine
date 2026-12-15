@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from . import __version__, crossreview, dashboard, herdr, inspection, knowledge, native, researcher, skills, supervised, synthesis, trust
+from . import __version__, attempts, crossreview, dashboard, herdr, inspection, knowledge, native, researcher, retrospective, skills, supervised, synthesis, trust
 from .contracts import instructions_for, role_names
 from .experiments import run_python
 from .health import doctor
@@ -130,6 +130,7 @@ def main(argv=None):
     report_options.add_argument("--publish", type=Path, metavar="REPORT.md")
     reporting.add_argument("--revises", metavar="REPORT_ID",
                            help="Publish the report as a new version of this published report")
+    action("retrospective")
     seed = action("seed", "statement")
     seed.add_argument("--proof-file", type=Path)
     seed.add_argument("--dependency", action="append", default=[])
@@ -160,6 +161,11 @@ def main(argv=None):
     submission.add_argument("--dep", action="append", default=[])
     submission.add_argument("--application", action="append", default=[])
     research.add_parser("feedback").add_argument("name")
+    attempt = research.add_parser("attempt", help="record how work on a question ended")
+    attempt.add_argument("name")
+    attempt.add_argument("--markdown", type=Path, required=True)
+    attempt.add_argument("--claim", action="append", default=[])
+    research.add_parser("attempts", help="earlier attempts close to a question").add_argument("question")
     experiment = research.add_parser("experiment")
     experiment.add_argument("name")
     experiment.add_argument("--own-worktree", action="store_true")
@@ -276,12 +282,17 @@ def dispatch(args):
             # A report published during a window, or just after it, belongs to that window.
             window = native.budget(store)
             started = window["started"] if native.window_open(window, grace=300) else None
+            if started and "report" not in window and not args.revises:
+                synthesis.require_explanation(store.root, started)
             print(synthesis.publish_markdown(store, args.publish, started, args.revises))
         else:
             reports = knowledge.notebook(store.snapshot())["reports"]
             if not reports:
                 raise ValueError("No scientific report is available")
             print(reports[-1]["body"])
+        return
+    if verb == "retrospective":
+        show(retrospective.windows(store, store.snapshot()))
         return
     if verb == "stop":
         native.stop(store)
@@ -309,7 +320,18 @@ def dispatch(args):
                                  "finish reviews and write the report")
             if args.name.startswith("researcher-") and not (args.done or "").strip():
                 raise ValueError('Say what would settle the question: --done "a proof of …, a counterexample, or …"')
+            if args.name.startswith("researcher-") and (last := attempts.unanswered(store.snapshot(), args.name)):
+                raise ValueError(f"{args.name}'s last question has no recorded end. Record an attempt for it "
+                                 f"(outcome open if it was dropped), then ask again: {last[:300]}")
             researcher.assign(store, args.name, args.task + (f"\n\nDone when: {args.done.strip()}" if args.done else ""))
+            if args.name.startswith("researcher-"):
+                found = attempts.brief(attempts.related(store, store.snapshot(), args.task))
+                print("Recorded. Closest earlier attempts:\n" + "\n".join(found) if found else "Recorded. No earlier attempt is close.")
+        elif operation == "attempt":
+            attempts.record(store, args.name, args.markdown, args.claim)
+            print("Recorded")
+        elif operation == "attempts":
+            print("\n".join(attempts.brief(attempts.related(store, store.snapshot(), args.question, 8))) or "None")
         elif operation == "submit":
             print(researcher.submit(store, args.name, args.markdown, args.dep, args.application))
         elif operation == "feedback":

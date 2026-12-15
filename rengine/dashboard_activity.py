@@ -4,9 +4,10 @@ The journal says what each session recorded, so a past window can be read on any
 machine with the project. Herdr and the window budget add the live state on the
 machine that runs it.
 """
+from statistics import median
 import time
 
-from . import inspection, native, supervised
+from . import attempts, inspection, native, supervised
 
 QUIET_MINUTES = 20
 MESSAGES_LOW = 0.8
@@ -70,6 +71,8 @@ def entries(state, journal, reports):
                          "claim": item["target"], "verdict": item["review"]["verdict"]})
         elif category == "researcher_assignment":
             rows.append({**row, "type": "task", "text": first_line(item["text"])})
+        elif category == "attempt":
+            rows.append({**row, "type": "attempt", "text": first_line(item["text"]), "outcome": item["attempt"]["outcome"]})
         elif category in {"direction", "dead_end"}:
             rows.append({**row, "type": "note", "text": first_line(item.get("text"))})
     rows += [{"type": "message", "at": item["at"], "agent": item["from"], "to": item["to"], "text": item["text"]}
@@ -77,6 +80,35 @@ def entries(state, journal, reports):
     rows += [{"type": "report", "at": report.get("at"), "agent": "main", "report": report["id"], "text": report["title"]}
              for report in reports]
     return sorted((row for row in rows if row["at"]), key=lambda row: row["at"])
+
+
+def process(state, acts):
+    """How the work of one window went, counted from its record."""
+    results = [act for act in acts if act["type"] == "result"]
+    verdicts = {"pass": 0, "gaps": 0, "fail": 0, "none": 0}
+    waits = []
+    for act in results:
+        first = min((item for item in supervised.reviews(state, act["claim"]) if item.get("at")),
+                    key=lambda item: item["at"], default=None)
+        verdicts[first["review"]["verdict"] if first else "none"] += 1
+        if first:
+            waits.append(first["at"] - act["at"])
+    outcomes = {}
+    for act in acts:
+        if act["type"] == "computation":
+            outcomes[act["outcome"]] = outcomes.get(act["outcome"], 0) + 1
+    questions = [act for act in acts if act["type"] == "task" and act["agent"].startswith("researcher-")]
+    ended = 0
+    for act in questions:
+        later = min((other["at"] for other in questions if other["agent"] == act["agent"] and other["at"] > act["at"]),
+                    default=float("inf"))
+        ended += any(other["type"] in {"attempt", "result"} and other["agent"] == act["agent"]
+                     and act["at"] <= other["at"] <= later for other in acts)
+    tried = {name: sum(act["type"] == "attempt" and act["outcome"] == name for act in acts) for name in attempts.OUTCOMES}
+    return {"first_verdicts": verdicts,
+            "median_review_wait_minutes": round(median(waits) / 60) if waits else None,
+            "computations": outcomes, "questions": len(questions), "questions_with_an_end": ended, "attempts": tried,
+            "messages": sum(act["type"] == "message" for act in acts)}
 
 
 def order(name):
@@ -152,4 +184,4 @@ def window_detail(store, state, journal, reports, number=None, *, agents=None, h
             "latest": span is spans[-1], "agents": team, "waiting": waiting,
             "messages": {"used": len(budget["calls"]), "limit": budget["limit"]} if current else None,
             "attention": attention(span, team, waiting, budget, session["config_error"] if session else None, now),
-            "events": acts[::-1]}
+            "process": process(state, acts), "events": acts[::-1]}

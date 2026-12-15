@@ -144,6 +144,8 @@ def project_data(store, path, query=None, *, herdr_session=herdr.SESSION):
         return None
     if path == "/api/library":
         return knowledge.library(store.snapshot(), store.root)
+    if path == "/api/attempts":
+        return dashboard_model.attempts_view(store, store.snapshot())
     if path == "/api/history":
         return dashboard_model.history(store.snapshot())
     if path == "/api/lab":

@@ -4,7 +4,7 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 
-from .sandbox import MACOS, command
+from .sandbox import MACOS, command, compiler
 
 
 def doctor(root):
@@ -34,4 +34,5 @@ def doctor(root):
         "git", "openssl", "bwrap", "systemd-run", "prlimit", "claude",
         "elan", "lean", "lake", "pdftotext", "codex", "gemini",
     )}
+    checks["tools"]["c_compiler"] = compiler()[0] if os.path.exists(compiler()[0]) else None
     return checks

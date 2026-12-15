@@ -34,6 +34,17 @@ mathematics.
   `knowledge/` notes for detail instead of copying them. It should be readable
   in fifteen minutes.
 
+- **The window in plain words.** `explain/window-N.md`, at the path your startup
+  context gives, for the project's owner, who is not an expert. A `# Title` that
+  states the main outcome, then half a page: what we know now that we did not
+  know before, why it matters for the question, what was tried and failed and
+  what that taught us, and what is still unknown. Explain each idea with an
+  everyday picture or a small example before naming it. No claim ids, no unexplained
+  symbols, no list of activities. Say "a reviewer model found no error", not "proved", for
+  a model review. If the window found nothing new, say so. When a result accepted
+  in this window changes the picture, also write `explain/CLAIM.md` (its full id)
+  in the same style.
+
 ## Sources and statuses
 
 Read PROBLEM.md, CONTEXT.md, OVERVIEW.md, the relevant `knowledge/` notes,

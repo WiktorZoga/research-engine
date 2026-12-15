@@ -5,7 +5,7 @@ writes to the project. Times come from the journal: an event without its own
 timestamp inherits the previous one and is marked approximate.
 """
 from collections import Counter
-from . import dashboard_activity as activity, herdr, native, inspection, knowledge, supervised
+from . import dashboard_activity as activity, attempts, herdr, native, inspection, knowledge, supervised
 
 REVIEW_KINDS = {"verifier", "reviewer"}
 FORMAL_KINDS = {"lean", "certificate", "formal_proposal", "formal_draft"}
@@ -75,7 +75,7 @@ class Journal:
             if manifest := event.get("experiment") or event.get("manifest"):
                 self.experiments.append({**when, "event": manifest, "claim": None,
                                          "researcher": event.get("researcher")})
-            if category in {"researcher_assignment", "supervised_review", "experiment", "direction", "dead_end"}:
+            if category in {"researcher_assignment", "supervised_review", "experiment", "direction", "dead_end", "attempt"}:
                 self.entries.append({**when, "type": "memory", "category": category,
                                      "text": event.get("text", ""), "researcher": event.get("researcher"),
                                      "claim": event.get("target")})
@@ -155,7 +155,7 @@ def claim_detail(state, journal, key):
 def experiment_row(event, when, numbers, **extra):
     return {"scope": event.get("scope", ""), "method": event.get("method"), "seed": event.get("seed"),
             "outcome": event.get("outcome"), "supports": event.get("passed"),
-            "source": event.get("source", ""), "stdout": event.get("stdout", ""),
+            "source": event.get("source", ""), "language": event.get("language", "python"), "stdout": event.get("stdout", ""),
             "source_sha256": event.get("source_sha256"),
             "claim": event.get("target"), "claim_number": numbers.get(event.get("target")),
             "at": when.get("at"), "approximate": when.get("approximate", True), **extra}
@@ -234,9 +234,27 @@ def window_row(span, claims):
             "verdicts": {key: verdicts.get(key, 0) for key in ("pass", "gaps", "fail", "none")}}
 
 
+def attempts_view(store, state):
+    """Recorded attempts, and the failures the project wrote down before attempts were recorded."""
+    return {"revision": len(state.events), "attempts": attempts.rows(state), "earlier": attempts.earlier(store.root)}
+
+
+def proposals(store):
+    """PROCESS.md: changes to the team's instructions that Main proposes and only the operator adopts."""
+    path = store.root / "PROCESS.md"
+    if path.resolve() != path or not path.is_file():
+        return None
+    with path.open(encoding="utf-8", errors="replace") as stream:
+        return stream.read(20000).strip() or None
+
+
 def window_detail(store, state, number=None, *, agent_rows=None, herdr_session=herdr.SESSION):
-    return activity.window_detail(store, state, Journal(state), knowledge.notebook(state)["reports"], number,
+    detail = activity.window_detail(store, state, Journal(state), knowledge.notebook(state)["reports"], number,
                                   agents=agent_rows, herdr_session=herdr_session)
+    if detail and detail["window"]:
+        detail["plain"] = explanation(store, f"window-{int(detail['window']['from'])}")
+        detail["proposals"] = proposals(store) if detail["latest"] else None
+    return detail
 
 
 def history(state):

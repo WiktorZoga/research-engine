@@ -10,8 +10,8 @@ import subprocess
 import time
 from threading import Event
 
-from . import skills, supervised
-from .experiments import run_agent_python
+from . import attempts, skills, supervised
+from .experiments import run_agent
 from .prechecks import run_prechecks
 from .project import team_of
 from .store import LADDER, atomic, digest, encode, read_proof
@@ -150,7 +150,9 @@ def feedback(store, name):
                            for item in state.events
                            if (item["kind"] == "package_import" and item["reported_author"] == name)
                            or (item["kind"] == "claim" and item.get("researcher") == name))
-    return {"assignment": assignment(state, name) or row["assignment"],
+    question = assignment(state, name) or row["assignment"]
+    return {"assignment": question,
+            "tried_before": attempts.brief(attempts.related(store, state, question)) if assignment(state, name) else [],
             "claims": [{"claim": key, "status": state.status(key),
                         "statement": state.nodes[key]["content"]["statement"],
                         **state.assessment(key), "supervised_reviews": supervised.reviews(state, key)} for key in claims]}
@@ -160,12 +162,13 @@ def experiment(store, name, script, *, seed, scope, method, own_worktree=False):
     profile(store, name)
     script = script.resolve()
     folder = workspace(store, name) if own_worktree else store.root
-    if script.suffix != ".py" or not script.is_relative_to(folder):
-        raise ValueError("An experiment needs a Python script inside its workspace")
+    language = {".py": "python", ".c": "c"}.get(script.suffix)
+    if not language or not script.is_relative_to(folder):
+        raise ValueError("An experiment needs a Python script or a C program inside its workspace")
     if script.stat().st_size > 16000:
         raise ValueError("Experiment script exceeds 16000 bytes")
-    result = run_agent_python(script.read_text(), seed=seed, scope=scope, method=method, stop=Event(),
-                              seconds=team_of(store.root)["computation_seconds"])
+    result = run_agent(script.read_text(), language, seed=seed, scope=scope, method=method, stop=Event(),
+                       seconds=team_of(store.root)["computation_seconds"])
     store.commit(lambda _: {"kind": "memory", "goal": "main", "category": "experiment",
                             "researcher": name, "text": scope,
                             "experiment": {**result, "script": script.name}, "at": time.time()})

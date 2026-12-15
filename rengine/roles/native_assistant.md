@@ -41,6 +41,11 @@ Add `--resume` to continue earlier conversations. Never raise an approved
 budget, enable paid usage or answer an upgrade prompt; report such prompts.
 `rengine stop PROJECT` stops a window.
 
+At the end of a window Main may propose changes to the team's instructions in
+PROCESS.md. Show each proposal to the operator in plain words. Only after they
+approve one, add its sentence to GUIDANCE.md, which every session reads, and
+remove it from the proposals by telling the operator it is done.
+
 The criterion is how a goal reaches Main. While a window runs, pass new guidance
 to Main by typing into its pane:
 `herdr --session research-lab pane send-text PANE "Operator: ..."` and then

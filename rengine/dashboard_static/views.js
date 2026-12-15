@@ -56,7 +56,7 @@ export function results({ lab, params }) {
     header('Results', {
       meta: [h('span', {}, 'Filtered by the newest verdict of each reviewer: Gaps or Rejected if any reviewer says so'),
         span ? h('span', {}, `${windowLabel(span)}, ${plural(span.minutes, 'minute')}`) : null,
-        h('a', { href: to('/graph') }, 'What rests on what')],
+        h('a', { href: to('/graph') }, 'What rests on what'), h('a', { href: to('/attempts') }, 'What was tried')],
     }),
     filters,
     shown.length
@@ -214,6 +214,42 @@ function ladderKey(current) {
     ladder(key), h('span', {}, LEVELS[key].label), h('span', { class: 'muted small' }, LEVELS[key].help)))));
 }
 
+// What was tried: recorded attempts first, then the failures written down before attempts were kept.
+const ATTEMPT = { blocked: ['Blocked', 'gaps', '!'], open: ['Left open', 'none', '?'], refuted: ['Refuted', 'fail', '\u00d7'], proved: ['Proved', 'pass', '\u2713'] };
+
+export async function attempts({ lab, params, detail }) {
+  const data = await detail('/attempts');
+  const outcome = params?.get('outcome') || '';
+  const shown = data.attempts.filter((row) => !outcome || row.outcome === outcome);
+  const said = (text) => linkify(prose(text), lab);
+  const sections = [...new Set(data.earlier.map((row) => row.section))];
+  return page(
+    header('What was tried', { crumbs: [['Results', to('/claims')]],
+      lead: h('p', {}, 'Each attempt is the author\u2019s own account of a method and where it stopped. It proves nothing by itself.') }),
+    data.attempts.length ? h('nav', { class: 'chip-row', 'aria-label': 'Filter by outcome' },
+      filterLink('All', data.attempts.length, to('/attempts'), !outcome),
+      Object.entries(ATTEMPT).map(([key, [label]]) => filterLink(label, data.attempts.filter((row) => row.outcome === key).length,
+        to(`/attempts?outcome=${key}`), outcome === key))) : null,
+    data.attempts.length ? h('ol', { class: 'attempts' }, shown.map((row) => {
+      const [label, tone, mark] = ATTEMPT[row.outcome];
+      const claims = row.claims.map((key) => byId(lab).get(key)).filter(Boolean);
+      return h('li', { class: 'attempt' },
+        h('span', { class: `standing-mark dep-${tone}`, 'aria-hidden': 'true' }, mark),
+        h('div', {}, h('div', { class: 'attempt-question' }, said(row.question)),
+          h('p', { class: 'meta-line small' }, h('span', {}, label), h('span', {}, who(row)), when(row.at), claims.map((item) => claimRef(item))),
+          h('dl', { class: 'attempt-facts' }, [['Method', row.method], ['Obstacle', row.obstacle], ['Retry when', row.retry]]
+            .filter(([, text]) => !/^none\.?$/i.test(text)).map(([name, text]) => [h('dt', {}, name), h('dd', {}, said(text))]))));
+    })) : h('p', { class: 'muted' }, 'No attempt has been recorded yet. Researchers record one when work on a question ends without a proof.'),
+    data.earlier.length ? section('Failures recorded earlier',
+      h('p', { class: 'muted small' }, 'From the project\u2019s notes. Researchers are shown the closest ones before they start.'),
+      sections.map((name) => {
+        const rows = data.earlier.filter((row) => row.section === name);
+        return details(`${name.replace(/^\d+\.\s*/, '')} (${rows.length})`, h('ol', { class: 'attempts' }, rows.map((row) => h('li', { class: 'attempt' },
+          h('div', {}, h('div', { class: 'attempt-question' }, said(row.title)),
+            h('dl', { class: 'attempt-facts' }, row.details.map(([label, text]) => [h('dt', {}, label), h('dd', {}, said(text))])))))));
+      })) : null);
+}
+
 const METHOD = { exact: 'Exact computation', monte_carlo: 'Monte Carlo', heuristic: 'Heuristic search' };
 const OUTCOME = { ok: 'ran to completion', timeout: 'timed out', error: 'failed', output_limit: 'hit the output limit', signal: 'was killed' };
 const methodName = (method) => METHOD[method] || method || 'Computation';
@@ -250,7 +286,7 @@ export async function experiment({ lab, id, detail }) {
         row.seed != null ? h('span', {}, `seed ${row.seed}`) : null, when(row.at, row.approximate)] }),
     row.claim ? h('p', { class: 'experiment-relation' }, relation(lab, row, ids), row.supports ? '.' : '. Not counted as support.') : null,
     section('Output', row.stdout ? code(row.stdout, 'text') : h('p', { class: 'muted' }, 'No output recorded.')),
-    section('Source', row.source ? code(row.source, 'python') : h('p', { class: 'muted' }, 'No source recorded.')),
+    section('Source', row.source ? code(row.source, row.language || 'python') : h('p', { class: 'muted' }, 'No source recorded.')),
     details('Identifiers', h('dl', { class: 'kv' }, h('dt', {}, 'Source SHA-256'), h('dd', {}, mono(row.source_sha256 || 'not recorded')))));
 }
 

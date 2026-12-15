@@ -21,6 +21,7 @@ const NAV = [
 const LINKED = [
   { path: 'windows', label: 'Windows', view: views.windowsView, detail: windowView, under: 'overview' },
   { path: 'graph', label: 'Dependencies', view: graph, under: 'claims' },
+  { path: 'attempts', label: 'What was tried', view: views.attempts, under: 'claims' },
   { path: 'experiments', label: 'Experiments', view: views.experiments, detail: views.experiment, under: 'overview' },
   { path: 'activity', label: 'History', view: views.activity, under: 'sessions' },
 ];

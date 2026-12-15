@@ -16,6 +16,8 @@ it cannot prove one. A surprising output is a prompt to find the reason.
 2. Use exact arithmetic when practical. Include boundary cases. For statements
    about frozen or local structure, also test large sizes, by Monte Carlo if
    necessary.
+   A large simulation belongs in a single C file: it runs tens of times faster
+   than Python. If a run fails, its output ends with the error.
 3. Keep the script, parameters and output with your notes, and state the domain
    actually covered.
 4. For a Monte Carlo estimate, first predict the size of the effect and choose a

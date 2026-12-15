@@ -147,3 +147,16 @@ test('Dependencies show what rests on a result and who reviewed it', async (t) =
   await page.getByRole('link', { name: 'Read the statement and proof' }).click();
   await page.waitForURL(/claims\/1/);
 });
+
+test('attempts show the obstacle and the earlier failures; the window explains itself', async (t) => {
+  const page = await open(t, 'p/parity/attempts', { width: 390, height: 844 });
+  await page.getByText('Retry when').first().waitFor();
+  assert.match(await page.locator('main').textContent(), /Failures recorded earlier/);
+  await page.locator('summary', { hasText: 'Closed routes' }).click();
+  await page.getByText('Why it fails').waitFor();
+  assert.equal(await page.evaluate(() => document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth), true);
+  await page.goto(`${base}/#/p/parity/sessions`);
+  await page.getByRole('heading', { name: 'Even squares come in fours' }).waitFor();
+  await page.getByText('Nothing changes until you approve it.').waitFor();
+  await page.getByText('Ask for the smallest case first.').waitFor();
+});

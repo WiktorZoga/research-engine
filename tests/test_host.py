@@ -4,7 +4,7 @@ import tempfile
 from threading import Event
 import unittest
 
-from rengine.experiments import run_agent_python
+from rengine.experiments import run_agent, run_agent_python
 from rengine.health import doctor
 from rengine.sandbox import MACOS
 
@@ -53,6 +53,36 @@ print('exact computation completed')
         result = run_agent_python(source, seed=5, scope="range(10)", method="exact", stop=Event())
         self.assertEqual(result["outcome"], "ok", result)
         self.assertIn("exact computation completed", result["stdout"])
+
+    def test_a_failed_script_says_why(self):
+        if not self.health["user_scope"]["ok"]:
+            self.skipTest(self.health["user_scope"]["detail"])
+        result = run_agent_python("raise ValueError('odd size')", seed=1, scope="fixture", method="exact", stop=Event())
+        self.assertEqual(result["outcome"], "error")
+        self.assertIn("ValueError: odd size", result["stdout"])
+
+    def test_a_c_program_is_compiled_and_run_in_the_same_jail(self):
+        if not self.health["user_scope"]["ok"] or not self.health["tools"]["c_compiler"]:
+            self.skipTest("needs the resource scope and a C compiler")
+        run = lambda source: run_agent(source, "c", seed=7, scope="fixture", method="exact", stop=Event())
+        sentinel = self.root / "host-secret-fixture"
+        sentinel.write_text("test data")
+        result = run(f"""
+#include <stdio.h>
+int main(int argc, char **argv) {{
+  if (fopen("{sentinel}", "r")) return puts("read a host file"), 1;
+  if (fopen("written", "w") || fopen("{self.root}/written", "w")) return puts("wrote a file"), 1;
+  printf("seed %s\\n", argv[1]);
+  return 0;
+}}""")
+        self.assertEqual((result["outcome"], result["stdout"]), ("ok", "seed 7\n"), result)
+        broken = run("int main(void) { return missing; }")
+        self.assertEqual(broken["outcome"], "error")
+        self.assertIn("missing", broken["stdout"])
+        # The compiler may not copy a host file into the program or its messages.
+        included = run(f'#include "{sentinel}"\nint main(void) {{ return 0; }}')
+        self.assertEqual(included["outcome"], "error")
+        self.assertNotIn("test data", included["stdout"])
 
     @unittest.skipUnless(MACOS, "other systems use a resource scope")
     def test_macos_stops_a_process_that_outgrows_its_memory_or_starts_another(self):

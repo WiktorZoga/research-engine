@@ -23,6 +23,28 @@ def exemplar_instruction(root):
             if exemplar else "")
 
 
+def explanation_path(started):
+    return f"explain/window-{int(started)}.md"
+
+
+def explanation_instruction(root, started):
+    """Every window ends with a page its owner can read without being an expert."""
+    config, _ = load(root)
+    language = (config.get("explain_language") or config.get("report_language") or "").strip()
+    return (f"\nBefore you publish the window report, write {explanation_path(started)}"
+            + (f" in {language}" if language else "") + ": the window in plain words, as the research-report "
+            "skill describes. The report is refused without it.")
+
+
+def require_explanation(root, started):
+    path = Path(root) / explanation_path(started)
+    text = path.read_text().strip() if path.resolve() == path and path.is_file() else ""
+    title, _, body = text.partition("\n")
+    if not title.startswith("# ") or not 200 <= len(body.strip()) <= 4000:
+        raise ValueError(f"First write {explanation_path(started)}: a '# Title' and 200 to 4000 characters that "
+                         "explain the window in plain words, as the research-report skill describes")
+
+
 def request(store, started):
     store.commit(lambda state: {"kind": "memory", "category": "report_request", "goal": "main",
                                 "researcher": None, "text": "Session report awaiting synthesis",

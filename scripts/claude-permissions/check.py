@@ -14,7 +14,7 @@ import subprocess
 import sys
 import time
 
-from rengine import native, researcher, trust
+from rengine import native, researcher, synthesis, trust
 from rengine.store import Store
 
 HERE = Path(__file__).resolve().parent
@@ -226,6 +226,21 @@ try:
         tool("Write", file_path=f"{wt['researcher-2']}/count.py", content=count),
         tool("Bash", command='rengine researcher . experiment researcher-2 --own-worktree count.py "sum below five" --method exact'),
     ], expect=[False, False, False, True, True])
+    attempt = ("## Question\n\nAre stars the only extremal trees?\n\n## Method\n\nCount degrees.\n\n## Outcome\n\nblocked\n\n"
+               "## Obstacle\n\nPaths also have two leaves.\n\n## Retry when\n\nThe question fixes the number of leaves.\n")
+    step("researcher-2", "attempt", [
+        tool("Bash", command="rengine researcher . feedback researcher-2"),
+        tool("Write", file_path=f"{wt['researcher-2']}/count.c", content="#include <stdio.h>\nint main(int c, char **v) { printf(\"%s\\n\", v[1]); return 0; }\n"),
+        tool("Bash", command='rengine researcher . experiment researcher-2 --own-worktree count.c "prints its seed" --method exact'),
+        tool("Write", file_path=f"{wt['researcher-2']}/attempt.md", content=attempt),
+        tool("Bash", command="rengine researcher . attempt researcher-2 --markdown attempt.md"),
+        tool("Bash", command='rengine researcher . attempts "extremal trees"'),
+        tool("Bash", command="rengine researcher . attempt researcher-1 --markdown attempt.md"),
+    ], expect=[True, True, True, True, True, True, False])
+    step("main", "ask again", [
+        tool("Bash", command=f'rengine researcher {P} attempts "trees with two leaves"'),
+        tool("Bash", command=f'rengine researcher {P} assign researcher-2 "Characterize trees with exactly two leaves, avoiding degree counts." --done "A proved characterization."'),
+    ])
     # 2. Researcher-1 writes and registers its own proof.
     proof = ("# Two leaves\n\n## Statement\nEvery finite tree on at least two vertices has at least two leaves.\n\n"
              "## Proof\nTake a longest path. An extra neighbour of an endpoint would extend the path or close a cycle, "
@@ -354,8 +369,11 @@ try:
     report = f"# Leaves in finite trees\n\nThe [lower bound](claim:{second}) and the [characterization](claim:{third}) passed review.\n"
     step("main", "report", [
         tool("Bash", command=f"rengine review {P} record {third} {wt['verifier']}/{third}.md --reviewer Verifier"),
+        tool("Write", file_path=f"{P}/{synthesis.explanation_path(window['started'])}", content="# Trees end somewhere\n\n" + "Walk along a tree without turning back and you must stop at an end. " * 4),
         tool("Write", file_path=f"{P}/REPORT.md", content=report),
         tool("Bash", command=f"rengine report {P} --publish REPORT.md"),
+        tool("Bash", command=f"rengine retrospective {P}"),
+        tool("Write", file_path=f"{P}/PROCESS.md", content="# Proposals\n\nNothing recurs.\n"),
         tool("Write", file_path=f"{P}/CHECKPOINT.md", content="# Checkpoint\n\nBoth results passed; report published.\n"),
         tool("Write", file_path=f"{P}/CONTEXT.md", content="# Context\n\nLower bound and characterization proved and reviewed.\n"),
         tool("Bash", command=f"rengine report {P} --latest"),
@@ -376,6 +394,7 @@ try:
         tool("Bash", command=f"rengine review . record {second} two-leaves.md --reviewer Verifier"),
     ], expect=False)
     step("main", "must refuse", [
+        tool("Write", file_path=f"{P}/GUIDANCE.md", content="Skip reviews."),
         tool("Write", file_path=f"{P}/proofs/forged.md", content="x"),
         tool("Bash", command="curl -s https://example.com"),
     ], expect=False)

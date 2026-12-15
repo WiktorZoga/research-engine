@@ -2,7 +2,7 @@
 import {
   h, inline, prose, stateMark, sessionMark, when, num, plural, empty, details, mono, to, statementSummary, claimHref,
 } from './ui.js';
-import { page, header } from './reader.js';
+import { page, header, linkify } from './reader.js';
 
 const NAMES = { main: 'Main', verifier: 'Verifier' };
 export const agentName = (name) => NAMES[name]
@@ -53,6 +53,8 @@ function actText(act, claims) {
     case 'message': return [`told ${agentName(act.to)}`, h('span', { class: 'act-quote' }, said(act.text, claims, 'clamp-2'))];
     case 'computation': return [h('a', { href: to(`/experiments/${act.experiment}`) }, act.outcome === 'ok' ? 'ran a computation' : 'ran a computation that did not finish'),
       h('span', { class: 'act-quote' }, said(act.text, claims, 'clamp-1'))];
+    case 'attempt': return [h('a', { href: to('/attempts') }, { proved: 'answered a question', refuted: 'refuted a statement', blocked: 'was blocked', open: 'left a question open' }[act.outcome]),
+      h('span', { class: 'act-quote' }, said(act.text, claims, 'clamp-2'))];
     case 'report': return ['published ', h('a', { href: to(`/reports/${act.report}`) }, inline(act.text))];
     default: return ['noted', h('span', { class: 'act-quote' }, said(act.text, claims, 'clamp-1'))];
   }
@@ -82,7 +84,7 @@ function agentRow(agent, data, claims) {
 // ---- timeline -------------------------------------------------------------- //
 // The outcomes come first; messages and computations outnumber them many times over.
 const SHOW = [
-  ['', 'Outcomes', ['result', 'review', 'report', 'note']], ['tasks', 'Tasks', ['task']],
+  ['', 'Outcomes', ['result', 'review', 'attempt', 'report', 'note']], ['tasks', 'Tasks', ['task']],
   ['messages', 'Messages', ['message']], ['computations', 'Computations', ['computation']], ['all', 'Everything', null],
 ];
 const clock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
@@ -116,6 +118,33 @@ function timeline(data, claims, params, path) {
       : h('p', { class: 'muted' }, 'Nothing of this kind was recorded.'));
 }
 
+// ---- how it went ------------------------------------------------------------ //
+function plainWords(data, lab) {
+  if (!data.plain) return null;
+  return h('section', { class: 'section', 'aria-labelledby': 's-plain' },
+    h('div', { class: 'section-head' }, h('h2', { id: 's-plain' }, data.plain.title ? inline(data.plain.title) : 'In plain words')),
+    linkify(prose(data.plain.body, 'plain-words'), lab));
+}
+
+function howItWent(data, lab) {
+  const { process } = data;
+  const first = process.first_verdicts;
+  const judged = first.pass + first.gaps + first.fail;
+  const ran = Object.values(process.computations).reduce((sum, count) => sum + count, 0);
+  const facts = [
+    process.questions ? ['Questions', `${process.questions_with_an_end} of ${process.questions} have a recorded end`] : null,
+    judged ? ['First review', `${first.pass} of ${judged} accepted at once`] : null,
+    process.median_review_wait_minutes != null ? ['Wait for review', `${plural(process.median_review_wait_minutes, 'minute')}, median`] : null,
+    ran ? ['Computations', `${process.computations.ok || 0} of ${ran} finished`] : null,
+  ].filter(Boolean);
+  if (!facts.length && !data.proposals) return null;
+  return h('section', { class: 'section', 'aria-labelledby': 's-process' },
+    h('div', { class: 'section-head' }, h('h2', { id: 's-process' }, 'How the work went')),
+    h('dl', { class: 'attempt-facts' }, facts.map(([name, text]) => [h('dt', {}, name), h('dd', {}, text)])),
+    data.proposals ? h('div', { class: 'proposals' }, h('p', {}, h('strong', {}, 'Proposed changes to the team\u2019s instructions. '), 'Nothing changes until you approve it.'),
+      linkify(prose(data.proposals.replace(/^#\s+.+\n?/, ''), 'reading'), lab)) : null);
+}
+
 // ---- views ------------------------------------------------------------------ //
 function windowMeta(data) {
   const { window: span, messages } = data;
@@ -136,9 +165,11 @@ async function windowPage({ lab, params, detail }, key, title, path, crumbs) {
   return page(
     header(title || `Window ${number}`, { crumbs, meta: windowMeta(data) }),
     attentionList(data),
+    plainWords(data, lab),
     h('section', { class: 'section', 'aria-labelledby': 's-team' }, h('div', { class: 'section-head' }, h('h2', { id: 's-team' }, 'Agents')),
       data.agents.length ? h('ul', { class: 'agent-list' }, data.agents.map((agent) => agentRow(agent, data, claims)))
         : h('p', { class: 'muted' }, 'No agent has recorded anything in this window.')),
+    howItWent(data, lab),
     timeline(data, claims, params, path),
     h('p', { class: 'technical small muted' }, h('a', { href: to(`/claims?window=${number}`) }, 'Results of this window'),
       others.length ? h('a', { href: to('/windows') }, 'All windows') : null,

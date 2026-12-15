@@ -6,7 +6,7 @@ from .store import atomic, digest
 
 
 CITED = re.compile(r"\b[0-9a-f]{8,64}\b")
-SCRIPT = re.compile(r"[\w-]+\.(?:py|lean)\b")
+SCRIPT = re.compile(r"[\w-]+\.(?:py|c|lean)\b")
 
 
 def cited(state, claim):
