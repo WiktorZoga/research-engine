@@ -78,10 +78,10 @@ class CrossReviewTest(unittest.TestCase):
             crossreview.run(self.store, self.claim)
 
     def test_outside_a_window_only_the_owner_runs_it(self):
-        later = lambda: native.budget(self.store)["deadline"] + 1
+        native.stop(self.store)
         with self.assertRaisesRegex(ValueError, "No window is open"):
-            crossreview.run(self.store, self.claim, now=later)
-        self.assertEqual(crossreview.run(self.store, self.claim, outside_window=True, now=later)["verdict"], "gaps")
+            crossreview.run(self.store, self.claim)
+        self.assertEqual(crossreview.run(self.store, self.claim, outside_window=True)["verdict"], "gaps")
 
     def test_a_reply_without_a_verdict_records_nothing(self):
         self.reply("I could not decide.\n")
@@ -100,6 +100,19 @@ class CrossReviewTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "codex is not installed"):
             crossreview.run(self.store, self.claim, runner=missing)
         self.assertEqual(list(supervised.latest_by_reviewer(self.store.snapshot(), self.claim)), ["Verifier"])
+
+    def test_attempts_that_fail_count_against_the_allowance(self):
+        started = []
+
+        def slow(*args, **kwargs):
+            started.append(args)
+            raise subprocess.TimeoutExpired("codex", 1)
+        for _ in range(2):
+            with self.assertRaisesRegex(ValueError, "did not answer"):
+                crossreview.run(self.store, self.claim, runner=slow)
+        with self.assertRaisesRegex(ValueError, "used its 2 cross reviews"):
+            crossreview.run(self.store, self.claim, runner=slow)
+        self.assertEqual(len(started), 2)
 
     def test_main_may_ask_but_not_outside_the_window(self):
         rules = native.settings(self.store, "main", "w")["permissions"]

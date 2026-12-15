@@ -126,8 +126,10 @@ calls = 2
 
 [team.cross_reviewer]  # optional, a reviewer from another model family
 name = "Codex"
-command = ["codex", "exec", "--sandbox", "read-only", "--skip-git-repo-check",
-           "--ephemeral", "-o", "{output}", "-"]
+command = ["codex", "exec", "--ignore-user-config", "--skip-git-repo-check", "--ephemeral",
+           "-c", 'default_permissions="packet"',
+           "-c", 'permissions.packet.filesystem={":minimal"="read",":workspace_roots"={"."="read"}}',
+           "-o", "{output}", "-"]
 calls = 6              # per window
 timeout_minutes = 20
 
@@ -143,10 +145,14 @@ such as the Codex CLI signed in with a ChatGPT plan (`codex login`), or the
 Gemini CLI. `rengine review PROJECT cross CLAIM` exports that exact version to
 an empty directory, sends the agent the review procedure on standard input and
 records its reply, which must start with `# Pass`, `# Gaps` or `# Fail`, as a
-supervised review under `name`. The agent sees only the packet; its sandbox
-should be read-only.
+supervised review under `name`. The engine does not confine the agent, so its
+own permissions must: the Codex profile above reads the packet's directory and
+system files but not the project, where the Verifier's verdict is. Codex's
+`--sandbox read-only` is not enough, because it can read every file. Check a
+profile without a model with `codex sandbox -c … -- ls PROJECT`.
 
-Main may run it in a window, up to `calls` times. Outside a window only the
+Main may run it in a window, up to `calls` times; attempts that fail or time out
+count too. Outside a window only the
 owner runs it, with `--outside-window`, after approving the use of that
 account's quota. A result counts as passed, and may be built on, only while the
 newest verdict of every reviewer is Pass: a Gaps or Fail from the cross

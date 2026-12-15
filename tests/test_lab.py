@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -16,7 +17,7 @@ class LabTest(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.root = Path(directory.name)
+        self.root = Path(directory.name).resolve()
         self.project = self.root / "project"
         problem = self.root / "problem.md"
         problem.write_text("A parity problem.")
@@ -102,6 +103,7 @@ class LabTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "inside its workspace"):
                 researcher.experiment(self.store, "researcher-2", path, seed=7, scope="Multiply", method="exact", own_worktree=True)
 
+    @unittest.skipUnless(shutil.which("timeout"), "sessions need GNU timeout, which macOS lacks")
     def test_main_receives_criterion_and_stop_terminates_only_the_window(self):
         fixture = self.root / "claude"
         fixture.write_text(f"#!{sys.executable}\n"
