@@ -39,7 +39,7 @@ def compiler():
     """The C compiler and its fixed options, called directly: the /usr/bin shims need more of the disk."""
     if MACOS:
         return [str(TOOLCHAIN / "usr/bin/clang"), "-isysroot", str(TOOLCHAIN / "SDKs/MacOSX.sdk")]
-    return ["/usr/bin/cc"]
+    return [str(Path("/usr/bin/cc").resolve())]  # Debian links it through /etc, which the jail lacks
 
 
 def command(work, argv, build=False):
